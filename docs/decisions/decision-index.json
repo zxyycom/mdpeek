@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 4,
+  "namespace": "decisions",
+  "definitionVersion": 11,
+  "metadata": {},
+  "sourceRevision": {
+    "entries": {
+      "261214-follow-markdown-links": "sha256:bc24f2cf21c74bc943ce9a8c567635d5d49597f161770ada610aed86eeb09176",
+      "261214-preserve-reference-context": "sha256:8ad13f5fc164f839315937bc97f82f4570e04a265c0614c18c0aa5d7cf8a187b",
+      "261214-preview-only-new-context": "sha256:f7bf0d340d4ceecd054781b4eb842cdff2a05a389d061948abba05c6be491a2e"
+    },
+    "metadata": "sha256:f072a7f67ac9bc191153034906027cabefa5e80bd40e104327b177a6bf9e0d0f"
+  },
+  "entries": {
+    "261214-follow-markdown-links": {
+      "name": "follow-markdown-links",
+      "sourcePath": "261214-follow-markdown-links.md",
+      "title": "以 Markdown 链接组织跨文档预读",
+      "status": "active",
+      "alignment": "unaligned",
+      "createdAt": "2026-12-14T03:50:15Z",
+      "purpose": "让读者沿作者给出的跳转关系直接发现下一份材料",
+      "background": "短索引常按任务分流，章节目录无法代替跨文件引用",
+      "decision": "以本地链接为导航单位，标题只用于定位锚点和限定展开范围",
+      "tags": [
+        "markdown",
+        "navigation"
+      ],
+      "relations": []
+    },
+    "261214-preserve-reference-context": {
+      "name": "preserve-reference-context",
+      "sourcePath": "261214-preserve-reference-context.md",
+      "title": "保留引用语境，只压缩重复地址",
+      "status": "active",
+      "alignment": "unaligned",
+      "createdAt": "2026-12-14T03:50:15Z",
+      "purpose": "让读者能解释每次跳转的适用场景并回查原文",
+      "background": "同一地址可能对应不同任务，同一文件也可能被引用到不同章节",
+      "decision": "逐处保留短原文和来源行，按路径与锚点复用目标地址",
+      "tags": [
+        "links",
+        "preview"
+      ],
+      "relations": []
+    },
+    "261214-preview-only-new-context": {
+      "name": "preview-only-new-context",
+      "sourcePath": "261214-preview-only-new-context.md",
+      "title": "把增量预览放在正文之后",
+      "status": "active",
+      "alignment": "unaligned",
+      "createdAt": "2026-12-14T03:50:15Z",
+      "purpose": "减少为寻找下一跳而单独打开中间页的次数",
+      "background": "逐层查目录会增加判断轮次，重列正文中的链接也会重复输入",
+      "decision": "同轮展示正文与额外预读结果，默认不重列入口引用，结合正确性、轮次和总输入评估",
+      "tags": [
+        "navigation",
+        "preview"
+      ],
+      "relations": []
+    }
+  }
+}

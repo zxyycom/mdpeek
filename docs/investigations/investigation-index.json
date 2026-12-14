@@ -1,0 +1,27 @@
+{
+  "definitionVersion": 11,
+  "entries": {
+    "261214-measure-preview-windows": {
+      "formedAt": "2026-12-14T03:47:04Z",
+      "name": "measure-preview-windows",
+      "question": "只预读一层时，合并重叠窗口与压缩重复地址各减少了什么？",
+      "relations": [],
+      "resourceIds": [],
+      "sourcePath": "261214-measure-preview-windows.md",
+      "tags": [
+        "markdown",
+        "preview"
+      ],
+      "title": "分层索引预读中，链接、片段和显示行各有多少"
+    }
+  },
+  "metadata": {},
+  "namespace": "investigations",
+  "schemaVersion": 4,
+  "sourceRevision": {
+    "entries": {
+      "261214-measure-preview-windows": "sha256:3f46d0f8d6ea203f90539f02ab82228ba7bcad01e9adc312a97879cd8fc9ae07"
+    },
+    "metadata": "sha256:ad239f69455040edff99a6eaf4b9225367dda57fc00a297a785bfbc73a34be7b"
+  }
+}
