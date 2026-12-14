@@ -14,7 +14,7 @@ const permission = process.allowedNodeEnvironmentFlags.has("--permission")
 function run(root, args = [], expectedStatus = 0) {
   const result = spawnSync(process.execPath, [
     permission, `--allow-fs-read=${app}`, `--allow-fs-read=${dirname(root)}`,
-    "--import", guard, join(app, "dist", "cli.js"), "A.md", ...args,
+    "--import", guard, join(app, "dist", "mdpeek.min.mjs"), "A.md", ...args,
   ], {
     cwd: root, encoding: "utf8", windowsHide: true, timeout: 10_000,
     env: { SystemRoot: process.env.SystemRoot, NO_COLOR: "1" },

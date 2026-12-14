@@ -10,7 +10,9 @@
 | 解析：链接显示名与行号、所属小标题、锚点范围 | [Markdown 解析](src/markdown.ts) | `test/markdown.test.mjs` |
 | 遍历：深度、父组定位、章节展开、回环、重复编号与分支提示 | [链接索引](src/preview.ts) | `test/preview.test.mjs` |
 
-从源码根目录运行 `npm ci` 准备依赖。按 [package.json](package.json) 的脚本，`npm test` 和 `npm pack` 都会先构建。验收时说明核对的版本和产物，已有 `dist/` 的结果只适用于该产物。
+运行单文件只需 Node.js 22+。开发测试还要求 Node.js 支持 `--experimental-strip-types`，因为单元测试直接导入 TypeScript 源码。
+
+在源码根目录运行 `npm ci` 准备依赖。按 [package.json](package.json) 的脚本，`npm test` 和 `npm pack` 都会先构建。CLI 测试运行 `dist/mdpeek.min.mjs`。验收时说明核对的版本和产物。
 
 - **行为变更**：同步受影响的测试、命令帮助和 README。运行 `npm test`，用 README 示例核对标准输出、标准错误和退出码。
 - **分发变更**：在隔离目录安装 `npm pack` 生成的 `.tgz`，从另一个无配置目录调用安装后的 `mdpeek`，核对帮助和示例输出，确认被读文件保持原样。

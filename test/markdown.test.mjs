@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseMarkdown } from "../dist/markdown.js";
+import { parseMarkdown } from "../src/markdown.ts";
 
 function references(source) {
   return parseMarkdown(source).links.map(({ number, label, href }) => [number, label, href]);

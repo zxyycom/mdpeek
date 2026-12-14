@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readEntry } from "../dist/files.js";
-import { preview } from "../dist/preview.js";
+import { readEntry } from "../src/files.ts";
+import { preview } from "../src/preview.ts";
 import { project } from "./project.mjs";
 
 function previewGroups(t, files, depth = 1) {

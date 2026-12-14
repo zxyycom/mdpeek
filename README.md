@@ -21,12 +21,18 @@ mdpeek <文件.md> [--links N] [--show-root-links]
 
 `--show-root-links` 只在预读时增加 `[入口 A.md]` 组，不改变深度。最外层目标仍会检查路径，带锚点时还会读取目标文件来定位标题。
 
-## 从源码安装或直接运行
+## 单文件运行与安装
 
-准备 Node.js 22 或更高版本和 npm，在 `mdpeek` 源码根目录运行 `npm ci`，再任选一种方式：
+运行单文件只需 Node.js 22 或更高版本。`mdpeek.min.mjs` 已包含 Markdown 解析依赖。若文件放在相邻的 `tools/` 目录，在被读项目根目录用 `node ../tools/mdpeek.min.mjs` 代替示例中的 `mdpeek`：
 
-- **直接运行**：运行 `npm run build`，保留 `dist/` 和 `node_modules/`。切换到被读目录，用 `node` 加 `dist/cli.js` 的路径代替 `mdpeek`。例如被读目录与源码目录 `mdpeek/` 并列时，运行 `node ../mdpeek/dist/cli.js A.md`。
-- **全局安装**：运行 `npm pack` 构建并打包，再运行 `npm install --global ./mdpeek-0.1.0.tgz`，文件名以打包输出为准。安装后用 `mdpeek --help` 核对。
+```sh
+node ../tools/mdpeek.min.mjs A.md
+```
+
+从源码构建时，在 `mdpeek` 源码根目录先运行 `npm ci`，再按用途选择：
+
+- **直接分发**：运行 `npm run build`，只需分发 `dist/mdpeek.min.mjs`。
+- **安装为 `mdpeek` 命令**：运行 `npm pack`，再运行 `npm install --global ./mdpeek-0.1.0.tgz`（文件名以打包输出为准）。用 `mdpeek --help` 核对安装。
 
 ## 试读：从入口找到验证步骤
 
