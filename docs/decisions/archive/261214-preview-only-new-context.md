@@ -1,7 +1,7 @@
 ---
 title: 把增量预览放在正文之后
 id: 261214-preview-only-new-context
-status: active
+status: archived
 alignment: aligned
 createdAt: 2026-12-14T03:50:15Z
 purpose: 减少为寻找下一跳而单独打开中间页的次数

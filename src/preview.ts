@@ -1,5 +1,5 @@
 import { locate, read, readFailure, relativeName, type LocalFile } from "./files.ts";
-import { parseMarkdown, snippet, type LinkLine, type Markdown } from "./markdown.ts";
+import { parseMarkdown, type Markdown, type Reference } from "./markdown.ts";
 
 interface PreviewRequest {
   root: string;
@@ -11,9 +11,10 @@ interface PreviewRequest {
 
 interface Group {
   file: LocalFile;
-  route: string;
+  id: number;
+  header: string;
   depth: number;
-  lines: LinkLine[];
+  links: Reference[];
 }
 
 type Resolution = { line: number | undefined } | { warning: string };
@@ -31,34 +32,54 @@ function linkAddress(from: LocalFile, href: string, name: string | undefined, fr
   return { address: href, key: `raw\0${base}\0${href}` };
 }
 
-function addressTable() {
-  const lines: string[] = [];
-  const aliases = new Map<string, string>();
+interface VisibleGroup {
+  header: string;
+  rows: { ref: Reference; target: Target }[];
+}
 
-  function numberLink({ address, key, result }: Target): string {
-    const id = `link${lines.length + 1}`;
-    const original = aliases.get(key);
-    if (original) {
-      lines.push(`${id} = ${original}`);
-    } else {
-      const note = "warning" in result ? result.warning : result.line && `L${result.line}`;
-      lines.push(`${id} → ${address}${note ? ` (${note})` : ""}`);
-      aliases.set(key, id);
+// Keep a literal @number, an empty label or an embedded tab distinct from output syntax.
+function field(text: string): string {
+  return !text || /^@\d+(?:\s|$)|^"|^\s|\s$|[\x00-\x1f]/.test(text) ? JSON.stringify(text) : text;
+}
+
+function render(groups: VisibleGroup[], counts: Map<string, number>): string[] {
+  const aliases = new Map<string, { id: string; label: string }>();
+
+  function row({ number, label }: Reference, { address, key, result }: Target): string {
+    let prefix = `L${number}`;
+    if ((counts.get(key) ?? 0) > 1) {
+      const first = aliases.get(key);
+      if (first) return `${prefix} ${first.id}${label === first.label ? "" : ` ${field(label)}`}`;
+      const id = `@${aliases.size + 1}`;
+      aliases.set(key, { id, label });
+      prefix += ` ${id}`;
     }
-    return id;
+    const note = "warning" in result ? result.warning : result.line && `L${result.line}`;
+    return `${prefix} ${field(label)}\t${field(address)}${note ? ` (${note})` : ""}`;
   }
 
-  return { lines, numberLink };
+  return groups.map(({ header, rows }) => {
+    const lines = [header];
+    let heading: Reference["heading"];
+    for (const { ref, target } of rows) {
+      if (heading !== ref.heading && ref.heading?.title) lines.push(`# ${field(ref.heading.title)}`);
+      heading = ref.heading;
+      lines.push(row(ref, target));
+    }
+    return lines.join("\n");
+  });
 }
 
 export function preview({ root, entry, source, depth, showRoot }: PreviewRequest) {
   const first = parseMarkdown(source);
   const pages = new Map([[entry.path, first]]);
-  const queue: Group[] = [{ file: entry, route: entry.name, depth: 0, lines: first.lines }];
+  const queue: Group[] = [{
+    file: entry, id: 0, header: `[入口 ${field(entry.name)}]`, depth: 0, links: first.links,
+  }];
   const expanded = new Set<string>();
-  const seenRows = new Set<LinkLine>();
-  const groups: string[] = [];
-  const addresses = addressTable();
+  const seen = new Set<Reference>();
+  const groups: VisibleGroup[] = [];
+  const counts = new Map<string, number>();
   const warnings: string[] = [];
 
   function page(file: LocalFile): Markdown {
@@ -80,18 +101,23 @@ export function preview({ root, entry, source, depth, showRoot }: PreviewRequest
 
     const range = `${file.path}\0${section?.start ?? 0}`;
     if (!expand || expanded.has(range)) return result;
-    const { lines } = target;
-    queue.push({
-      file,
-      route: `${group.route}:L${number} → ${file.name}${fragment}`,
-      depth: group.depth + 1,
-      lines: section ? lines.filter(row => section.start <= row.number && row.number < section.end) : lines,
-    });
     expanded.add(range);
+    // Claim each occurrence at its first breadth-first route, before assigning group IDs.
+    const links = target.links.filter(ref => {
+      if (section && (ref.number < section.start || ref.number >= section.end)) return false;
+      if (seen.has(ref)) return false;
+      seen.add(ref);
+      return true;
+    });
+    if (!links.length) return result;
+    const id = queue.length;
+    const parent = group.id ? `${group.id}:` : "";
+    const header = `[${depth > 1 ? `${id} ` : ""}${parent}L${number} → ${field(file.name + fragment)}]`;
+    queue.push({ file, id, header, depth: group.depth + 1, links });
     return result;
   }
 
-  function visit(group: Group, row: LinkLine, href: string): Target {
+  function visit(group: Group, { number, href }: Reference): Target {
     const hash = href.indexOf("#");
     const fragment = hash < 0 ? "" : href.slice(hash);
     const location = hash < 0 ? href : href.slice(0, hash);
@@ -104,7 +130,7 @@ export function preview({ root, entry, source, depth, showRoot }: PreviewRequest
       name = path ? relativeName(root, path, group.file) : group.file.name;
       const file = path ? locate(root, name) : group.file;
       name = file.name;
-      result = follow(group, row.number, file, fragment);
+      result = follow(group, number, file, fragment);
     } catch (error) {
       const warning = error instanceof URIError ? "地址编码无效" : readFailure(error);
       if (!warning) throw error;
@@ -113,28 +139,21 @@ export function preview({ root, entry, source, depth, showRoot }: PreviewRequest
     return { ...linkAddress(group.file, href, name, fragment), result };
   }
 
-  // Appending to the queue gives breadth-first order. Overlapping sections
-  // may reach the same row, but never suppress separate uses on that row.
+  // Hidden entry links still drive traversal but never count toward aliases.
   for (const group of queue) {
-    const rows: string[] = [];
-    for (const row of group.lines) {
-      if (seenRows.has(row)) continue;
-      seenRows.add(row);
+    const rows: VisibleGroup["rows"] = [];
+    for (const ref of group.links) {
+      const target = visit(group, ref);
       if (!showRoot && group.depth === 0) {
-        for (const part of row.parts) {
-          if (Array.isArray(part)) continue;
-          const { address, result } = visit(group, row, part.href);
-          if ("warning" in result) {
-            warnings.push(`${group.file.name}:L${row.number} → ${address}：${result.warning}`);
-          }
+        if ("warning" in target.result) {
+          warnings.push(`${group.file.name}:L${ref.number} → ${target.address}：${target.result.warning}`);
         }
         continue;
       }
-      const text = snippet(row, ref => addresses.numberLink(visit(group, row, ref.href)));
-      rows.push(`L${row.number}  ${text}`);
+      counts.set(target.key, (counts.get(target.key) ?? 0) + 1);
+      rows.push({ ref, target });
     }
-    if (rows.length) groups.push([group.route, ...rows].join("\n"));
+    if (rows.length) groups.push({ header: group.header, rows });
   }
-  if (addresses.lines.length) groups.push(addresses.lines.join("\n"));
-  return { groups, warnings };
+  return { groups: render(groups, counts), warnings };
 }

@@ -5,18 +5,52 @@
   "metadata": {},
   "sourceRevision": {
     "entries": {
-      "261214-follow-markdown-links": "sha256:444c852f9ab4a686655c362357b59e6414521b7a385d62e35c3bee1ef48ce5a7",
-      "261214-preserve-reference-context": "sha256:68f4b3e434e44560f1adad7e4dce70b94d58ea8b0cf25192c06a5ebf14b017db",
-      "261214-preview-only-new-context": "sha256:7e9a2aff8092ab11eed919e4212f25f9e664a16f8b686e257af67e8b43d59f94"
+      "261214-compact-link-context": "sha256:219d424dbd0959219afeb08ae59c8306341aa903a49901cb1159a4ffd9ef39c2",
+      "261214-follow-markdown-links": "sha256:e0160e9f8dd4b9dfb3a99a160409dff5ba191dab28792f8fda3fada62b56e9ee",
+      "261214-preserve-reference-context": "sha256:49ebb972da4b6e96a1df9df9b0b7efeb6f936eb3f9ea4f2992ed1ce1c11c1b77",
+      "261214-preview-only-new-context": "sha256:10ee4831f6d91b9fba67dc8a1fd35950304b1df3a7ee81a6f6f8558996d6e400"
     },
     "metadata": "sha256:f072a7f67ac9bc191153034906027cabefa5e80bd40e104327b177a6bf9e0d0f"
   },
   "entries": {
+    "261214-compact-link-context": {
+      "name": "compact-link-context",
+      "sourcePath": "261214-compact-link-context.md",
+      "title": "以章节和可回查的来源行组织紧凑链接索引",
+      "status": "active",
+      "alignment": "aligned",
+      "createdAt": "2026-12-14T06:47:27Z",
+      "purpose": "同一次阅读能发现多条任务路径，并在转向时复用",
+      "background": "逐条截取原文和独立地址表拉长预读，按意图删链接又会丢掉转向线索",
+      "decision": "沿作者链接展开，在新增索引中共享小标题、短来源和重复目标，保留每处引用",
+      "tags": [
+        "links",
+        "navigation",
+        "preview"
+      ],
+      "relations": [
+        {
+          "type": "归并",
+          "target": "261214-preserve-reference-context",
+          "summary": "用章节共享语境替换逐条短原文，仅对重复目标编号"
+        },
+        {
+          "type": "归并",
+          "target": "261214-preview-only-new-context",
+          "summary": "保留增量预读和批次评估，改用短来源回溯"
+        },
+        {
+          "type": "归并",
+          "target": "261214-follow-markdown-links",
+          "summary": "保留按链接展开的边界，标题也为链接提供语境"
+        }
+      ]
+    },
     "261214-follow-markdown-links": {
       "name": "follow-markdown-links",
-      "sourcePath": "261214-follow-markdown-links.md",
+      "sourcePath": "archive/261214-follow-markdown-links.md",
       "title": "以 Markdown 链接组织跨文档预读",
-      "status": "active",
+      "status": "archived",
       "alignment": "aligned",
       "createdAt": "2026-12-14T03:50:15Z",
       "purpose": "让读者沿作者给出的跳转关系直接发现下一份材料",
@@ -30,9 +64,9 @@
     },
     "261214-preserve-reference-context": {
       "name": "preserve-reference-context",
-      "sourcePath": "261214-preserve-reference-context.md",
+      "sourcePath": "archive/261214-preserve-reference-context.md",
       "title": "保留引用语境，只压缩重复地址",
-      "status": "active",
+      "status": "archived",
       "alignment": "aligned",
       "createdAt": "2026-12-14T03:50:15Z",
       "purpose": "让读者能解释每次跳转的适用场景并回查原文",
@@ -46,9 +80,9 @@
     },
     "261214-preview-only-new-context": {
       "name": "preview-only-new-context",
-      "sourcePath": "261214-preview-only-new-context.md",
+      "sourcePath": "archive/261214-preview-only-new-context.md",
       "title": "把增量预览放在正文之后",
-      "status": "active",
+      "status": "archived",
       "alignment": "aligned",
       "createdAt": "2026-12-14T03:50:15Z",
       "purpose": "减少为寻找下一跳而单独打开中间页的次数",

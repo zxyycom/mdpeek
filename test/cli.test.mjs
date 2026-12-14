@@ -34,7 +34,7 @@ test("--links 0 优先于 --show-root-links，保留空行和缩进且不探查�
   assert.doesNotMatch(stderr, /unread\.md/);
 });
 
-test("默认和显式一层都继续正常分支，入口断链随 --show-root-links 从 stderr 移到地址表", t => {
+test("默认和显式一层都继续正常分支，--show-root-links 把断链提示从 stderr 移到入口组", t => {
   const root = project(t, {
     "A.md": "[索引](B.md)\n[缺](lost.md)",
     "B.md": "[安装](leaf.md)",
@@ -43,15 +43,14 @@ test("默认和显式一层都继续正常分支，入口断链随 --show-root-l
   const body = ["L1  [索引](B.md)", "L2  [缺](lost.md)"];
   const hidden = run(root);
   assert.deepEqual(hidden.stdout.split(/\r?\n/).filter(Boolean), [
-    ...body, "A.md:L1 → B.md", "L1  [安装](link1)", "link1 → leaf.md",
+    ...body, "[L1 → B.md]", "L1 安装\tleaf.md",
   ]);
   assert.match(hidden.stderr, /A\.md:L2.*lost\.md.*不存在/);
 
   const shown = run(root, ["--links", "1", "--show-root-links"]);
   assert.deepEqual(shown.stdout.split(/\r?\n/).filter(Boolean), [
-    ...body, "A.md", "L1  [索引](link1)", "L2  [缺](link2)",
-    "A.md:L1 → B.md", "L1  [安装](link3)",
-    "link1 → B.md", "link2 → lost.md (文件不存在)", "link3 → leaf.md",
+    ...body, "[入口 A.md]", "L1 索引\tB.md", "L2 缺\tlost.md (文件不存在)",
+    "[L1 → B.md]", "L1 安装\tleaf.md",
   ]);
   assert.doesNotMatch(shown.stderr, /lost\.md/);
 });
@@ -72,14 +71,14 @@ test("--links 2 不读取外部、网络、根外、符号链接越界及非 Mar
   symlinkSync(join(dirname(root), "sibling"), join(root, "alias"),
     process.platform === "win32" ? "junction" : "dir");
   const { stdout, stderr } = run(root, ["--links", "2"]);
-  assert.match(stdout, /^link\d+ → .*web\.md.*外部/m);
-  assert.match(stdout, /^link\d+ → .*net\.md.*网络/m);
-  assert.match(stdout, /^link\d+ → .*outside\.md.*越出/m);
-  assert.match(stdout, /^link\d+ → .*private\.md.*越出/m);
-  assert.match(stdout, /^link\d+ → other\.txt.*Markdown/m);
+  assert.match(stdout, /^L1 外部\thttps:\/\/mdpeek\.invalid\/web\.md.*外部/m);
+  assert.match(stdout, /^L2 网络\t\/\/mdpeek\.invalid\/share\/net\.md.*网络/m);
+  assert.match(stdout, /^L3 根外\t\.\.\/outside\.md.*越出/m);
+  assert.match(stdout, /^L4 跳转\talias\/private\.md.*越出/m);
+  assert.match(stdout, /^L5 文本\tother\.txt.*Markdown/m);
   assert.doesNotMatch(stdout, /不应出现/);
   assert.doesNotMatch(stderr, /web\.md|net\.md|outside\.md|private\.md|other\.txt/);
-  assert.match(stdout, /B\.md:L6 → C\.md\nL1 +\[下一步\]\(link\d+\)/);
+  assert.match(stdout, /\[2 1:L6 → C\.md\]\nL1 下一步\tA\.md/);
 });
 
 test("非法深度以 2 退出，只在 stderr 说明参数要求", t => {

@@ -1,7 +1,7 @@
 ---
 title: 以 Markdown 链接组织跨文档预读
 id: 261214-follow-markdown-links
-status: active
+status: archived
 alignment: aligned
 createdAt: 2026-12-14T03:50:15Z
 purpose: 让读者沿作者给出的跳转关系直接发现下一份材料
