@@ -1,7 +1,7 @@
 ---
 title: 以章节和可回查的来源行组织紧凑链接索引
 id: 261214-compact-link-context
-status: active
+status: archived
 alignment: aligned
 createdAt: 2026-12-14T06:47:27Z
 purpose: 同一次阅读能发现多条任务路径，并在转向时复用
@@ -31,7 +31,7 @@ relations:
 
 作者已经用链接、显示名和章节组织了分流规则。按眼前任务筛选引用，会让临时转向的读者重新找路。逐条截取原文能补充条件，但同一小节常有多条引用，反复携带邻近文字代价较高；截短的文字也未必能说明条件。
 
-[阅读场景对比](../investigations/261214-compare-reading-scenarios.md)表明，少等几轮和减少输入是两个问题。已知路径可以直接读；需要找路时，值得保留每处引用，把相邻链接共同的语境只写一次。
+[阅读场景对比](../../investigations/261214-compare-reading-scenarios.md)表明，少等几轮和减少输入是两个问题。已知路径可以直接读；需要找路时，值得保留每处引用，把相邻链接共同的语境只写一次。
 
 ## 决策
 

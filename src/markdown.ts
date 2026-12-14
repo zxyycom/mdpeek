@@ -12,7 +12,7 @@ export interface Reference {
   heading: Section | undefined;
 }
 
-interface Section {
+export interface Section {
   title: string;
   depth: number;
   start: number;

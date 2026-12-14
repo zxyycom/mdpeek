@@ -5,19 +5,69 @@
   "metadata": {},
   "sourceRevision": {
     "entries": {
-      "261214-compact-link-context": "sha256:219d424dbd0959219afeb08ae59c8306341aa903a49901cb1159a4ffd9ef39c2",
+      "261214-auto-budget-link-preview": "sha256:335273136870d0e37311045861f9c7f665b6a02316e367a70dbd3fb195a45cc7",
+      "261214-budget-whole-preview-layers": "sha256:a8f5b198d720f9aa516b1c29ccf663044569580b2e1bc3dc6c48a2854e7bbaf5",
+      "261214-compact-link-context": "sha256:bace73ed47a363f33950c016a285a37b1b10fd8892924adb900d2495a8ee84dd",
       "261214-follow-markdown-links": "sha256:e0160e9f8dd4b9dfb3a99a160409dff5ba191dab28792f8fda3fada62b56e9ee",
       "261214-preserve-reference-context": "sha256:49ebb972da4b6e96a1df9df9b0b7efeb6f936eb3f9ea4f2992ed1ce1c11c1b77",
-      "261214-preview-only-new-context": "sha256:10ee4831f6d91b9fba67dc8a1fd35950304b1df3a7ee81a6f6f8558996d6e400"
+      "261214-preview-only-new-context": "sha256:10ee4831f6d91b9fba67dc8a1fd35950304b1df3a7ee81a6f6f8558996d6e400",
+      "261214-trace-link-sources": "sha256:88f38239c3e0ca8e603d7278de046308156ce113054d7e2321df62692b2d641e"
     },
     "metadata": "sha256:f072a7f67ac9bc191153034906027cabefa5e80bd40e104327b177a6bf9e0d0f"
   },
   "entries": {
+    "261214-auto-budget-link-preview": {
+      "name": "auto-budget-link-preview",
+      "sourcePath": "261214-auto-budget-link-preview.md",
+      "title": "按默认预算自动选择完整预读层，保留每条选路线索",
+      "status": "active",
+      "alignment": "aligned",
+      "createdAt": "2026-12-14T10:02:42Z",
+      "purpose": "让不同密度的文档都能一次读到正文和适量的完整链接索引，并能按来源回查原文",
+      "background": "固定一层对稀疏入口可能太浅，对密集入口又可能太长，截掉部分分支会失去转向线索",
+      "decision": "默认按整次返回预算全宽选层并保留正文；显式限制替换默认值，纯深度直读，按来源和重复目标压缩索引",
+      "tags": [
+        "budget",
+        "links",
+        "navigation",
+        "preview",
+        "tokens"
+      ],
+      "relations": [
+        {
+          "type": "归并",
+          "target": "261214-trace-link-sources",
+          "summary": "沿用全宽索引、来源回查和批次评估，以自动选层取代固定一层"
+        },
+        {
+          "type": "归并",
+          "target": "261214-budget-whole-preview-layers",
+          "summary": "沿用整次计量和探测，区分默认保留正文与显式限额拒绝"
+        }
+      ]
+    },
+    "261214-budget-whole-preview-layers": {
+      "name": "budget-whole-preview-layers",
+      "sourcePath": "archive/261214-budget-whole-preview-layers.md",
+      "title": "按整次返回量的多维预算选择完整预读层",
+      "status": "archived",
+      "alignment": "aligned",
+      "createdAt": "2026-12-14T09:34:06Z",
+      "purpose": "在一次读取中选出预算允许的最深完整层，保留同层所有分支供后续选择",
+      "background": "相同深度的返回量随链接密度变化，逐次试读增加等待，截断索引可能丢掉所需路径",
+      "decision": "按直读各层的最终输出同时核对全部显式预算，按整层取舍；可独立探测，精确计量与 token 估算分开",
+      "tags": [
+        "budget",
+        "preview",
+        "tokens"
+      ],
+      "relations": []
+    },
     "261214-compact-link-context": {
       "name": "compact-link-context",
-      "sourcePath": "261214-compact-link-context.md",
+      "sourcePath": "archive/261214-compact-link-context.md",
       "title": "以章节和可回查的来源行组织紧凑链接索引",
-      "status": "active",
+      "status": "archived",
       "alignment": "aligned",
       "createdAt": "2026-12-14T06:47:27Z",
       "purpose": "同一次阅读能发现多条任务路径，并在转向时复用",
@@ -93,6 +143,29 @@
         "preview"
       ],
       "relations": []
+    },
+    "261214-trace-link-sources": {
+      "name": "trace-link-sources",
+      "sourcePath": "archive/261214-trace-link-sources.md",
+      "title": "用小标题和来源行保留全宽预读的选路线索",
+      "status": "archived",
+      "alignment": "aligned",
+      "createdAt": "2026-12-14T09:34:06Z",
+      "purpose": "让读者一次找到多条路径，转向时能复用，并能回查每处引用的适用条件",
+      "background": "筛掉分支会丢失转向线索，锚点已指明目的，单个目标行号不足以判断摘读范围",
+      "decision": "按作者链接全宽预读，以小标题、来源行和重复编号组织索引，保留地址与实际异常，省去目标行号和类型标签",
+      "tags": [
+        "links",
+        "navigation",
+        "preview"
+      ],
+      "relations": [
+        {
+          "type": "修订",
+          "target": "261214-compact-link-context",
+          "summary": "保留全宽索引和来源回查，省去索引行前缀、锚点目标行和类型标签"
+        }
+      ]
     }
   }
 }

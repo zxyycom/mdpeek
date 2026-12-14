@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readEntry } from "../src/files.ts";
-import { preview } from "../src/preview.ts";
+import { previewLayers } from "../src/preview.ts";
 import { project } from "./project.mjs";
 
-function previewGroups(t, files, depth = 1) {
+function previewGroups(t, files, depth = 1, showRoot = false) {
   const document = readEntry(project(t, files), "A.md");
-  const { groups, warnings } = preview({ ...document, depth, showRoot: false });
+  const [{ groups, warnings }] = previewLayers({ ...document, depth, showRoot }, "final");
   assert.deepEqual(warnings, []);
   return groups;
 }
@@ -17,18 +17,16 @@ test("入口无引用或中间页没有下一跳时不留空组", t => {
 });
 
 test("只有可见入口参与编号，根组不占用外层组号", t => {
-  const document = readEntry(project(t, {
+  const files = {
     "A.md": "[导航](B.md)[直达](C.md)",
     "B.md": "[转到](C.md)",
     "C.md": "[返回](A.md)",
-  }), "A.md");
-  const hidden = preview({ ...document, depth: 2, showRoot: false });
-  assert.deepEqual(hidden.groups, ["[1 L1 → B.md]\nL1 转到\tC.md", "[2 L1 → C.md]\nL1 返回\tA.md"]);
-  const shown = preview({ ...document, depth: 2, showRoot: true });
-  assert.deepEqual(shown.groups, [
-    "[入口 A.md]\nL1 导航\tB.md\nL1 @1 直达\tC.md",
-    "[1 L1 → B.md]\nL1 @1 转到",
-    "[2 L1 → C.md]\nL1 返回\tA.md",
+  };
+  assert.deepEqual(previewGroups(t, files, 2), ["[1 1 → B.md]\n1 转到\tC.md", "[2 1 → C.md]\n1 返回\tA.md"]);
+  assert.deepEqual(previewGroups(t, files, 2, true), [
+    "[入口 A.md]\n1 导航\tB.md\n1 @1 直达\tC.md",
+    "[1 1 → B.md]\n1 @1 转到",
+    "[2 1 → C.md]\n1 返回\tA.md",
   ]);
 });
 
@@ -41,8 +39,8 @@ test("两层使用父组和来源行，跳过空页，按各自目录解析路�
     "D.md": "[更深](A.md)",
   }, 2);
   assert.deepEqual(groups, [
-    "[1 L8 → B.md]\nL2 安装\tguide/C.md#安装 (L1)",
-    "[2 1:L2 → guide/C.md#安装]\nL2 结果\tD.md",
+    "[1 8 → B.md]\n2 安装\tguide/C.md#安装",
+    "[2 1:2 → guide/C.md#安装]\n2 结果\tD.md",
   ]);
 });
 
@@ -58,11 +56,11 @@ test("只给重复目标按首现顺序编号，同行逐条输出，只有与�
     "D.md": "# one",
   });
   assert.deepEqual(groups, [[
-    "[L1 → B.md]",
-    "L1 另册\tD.md#one (L1)",
-    "L1 @1 初装\tC.md#one (L1)",
-    "L1 @2 升级\tC.md#two (L3)",
-    "L2 @2", "L2 @1 重装", "L3 @1 重装", "L3 @1",
+    "[1 → B.md]",
+    "1 另册\tD.md#one",
+    "1 @1 初装\tC.md#one",
+    "1 @2 升级\tC.md#two",
+    "2 @2", "2 @1 重装", "3 @1 重装", "3 @1",
   ].join("\n")]);
 });
 
@@ -75,9 +73,9 @@ test("各组按最近小标题共享语境，H1 清空语境，重叠章节不�
     "E.md": "[一](D.md)",
   }, 2);
   assert.deepEqual(groups, [
-    "[1 L1 → B.md]\n# Setup\nL2 @1 一\tD.md\nL3 @1 二\nL5 @1 三",
-    "[2 L1 → C.md]\nL1 进入\tE.md",
-    "[3 2:L1 → E.md]\nL1 @1",
+    "[1 1 → B.md]\n# Setup\n2 @1 一\tD.md\n3 @1 二\n5 @1 三",
+    "[2 1 → C.md]\n1 进入\tE.md",
+    "[3 2:1 → E.md]\n1 @1",
   ]);
 });
 
@@ -88,7 +86,7 @@ test("空显示名和形似编号或含制表符的名称不会被读作别名�
     "C.md": "", "D.md": "", "E.md": "",
   });
   assert.deepEqual(groups, [
-    "[L1 → B.md]\nL1 \"@1 指南\"\tC.md\nL1 \"\"\tD.md\nL1 \"甲\\t乙\"\tE.md",
+    "[1 → B.md]\n1 \"@1 指南\"\tC.md\n1 \"\"\tD.md\n1 \"甲\\t乙\"\tE.md",
   ]);
 });
 
@@ -106,9 +104,9 @@ test("重名标题分别展开到同级或上级，包含子节，页内跳转�
     "D.md": "完成",
   }, 3);
   assert.deepEqual(groups, [
-    "[1 L1 → B.md]\nL1 初装\tC.md#install (L3)\nL2 再装\tC.md#install-1 (L9)",
-    "[2 1:L1 → C.md#install]\n# install\nL4 @1 首次\tD.md\n# check\nL6 @1 核对",
-    "[3 1:L2 → C.md#install-1]\n# install\nL10 @1 再次\nL11 页内\tC.md#outside (L12)",
+    "[1 1 → B.md]\n1 初装\tC.md#install\n2 再装\tC.md#install-1",
+    "[2 1:1 → C.md#install]\n# install\n4 @1 首次\tD.md\n# check\n6 @1 核对",
+    "[3 1:2 → C.md#install-1]\n# install\n10 @1 再次\n11 页内\tC.md#outside",
   ]);
 });
 
@@ -120,8 +118,8 @@ test("失锚不退回全文，断链仅首项提示，后续有效分支和回�
     "C.md": "[返回](B.md)",
   }, 3);
   assert.deepEqual(groups, [
-    "[1 L1 → B.md]\nL1 失锚\tclosed.md#absent (未找到锚点)\nL2 @1 断链\tlost.md (文件不存在)\nL2 @1 重试\nL3 继续\tC.md",
-    "[2 1:L3 → C.md]\nL1 返回\tB.md",
+    "[1 1 → B.md]\n1 失锚\tclosed.md#absent (未找到锚点)\n2 @1 断链\tlost.md (文件不存在)\n2 @1 重试\n3 继续\tC.md",
+    "[2 1:3 → C.md]\n1 返回\tB.md",
   ]);
 });
 
@@ -131,7 +129,7 @@ test("缺失的 docs/C.md 和有效的 C.md 分别显示根相对地址", t => {
     "docs/B.md": "[缺](C.md)[实](../C.md)",
     "C.md": "完成",
   });
-  assert.deepEqual(groups, ["[L1 → docs/B.md]\nL1 缺\tdocs/C.md (文件不存在)\nL1 实\tC.md"]);
+  assert.deepEqual(groups, ["[1 → docs/B.md]\n1 缺\tdocs/C.md (文件不存在)\n1 实\tC.md"]);
 });
 
 test("目录写法 ../D.md/ 不展开，只有 ../D.md 能展开同名普通文件", t => {
@@ -141,7 +139,7 @@ test("目录写法 ../D.md/ 不展开，只有 ../D.md 能展开同名普通文�
     "D.md": "[返回](A.md)",
   }, 2);
   assert.deepEqual(groups, [
-    "[1 L1 → docs/B.md]\nL1 目录\tD.md/ (目录路径，不是普通文件)\nL2 文件\tD.md",
-    "[2 1:L2 → D.md]\nL1 返回\tA.md",
+    "[1 1 → docs/B.md]\n1 目录\tD.md/ (目录路径，不是普通文件)\n2 文件\tD.md",
+    "[2 1:2 → D.md]\n1 返回\tA.md",
   ]);
 });

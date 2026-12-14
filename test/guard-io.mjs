@@ -16,8 +16,9 @@ dns.lookup = dns.promises.lookup = forbidden;
 function guard(original, readsContent) {
   function check(path, ...args) {
     const name = String(path);
-    // A UNC metadata lookup can itself initiate network I/O.
+    // Even metadata is forbidden for unread.md and network paths.
     if (/mdpeek\.invalid|(?:^|[/\\])unread\.md$/i.test(name)) forbidden();
+    // A link at the depth boundary may be checked, but not opened without an anchor.
     if (readsContent && /(?:^|[/\\])(?:outside\.md|private\.md|other\.txt|leaf\.md)$/i.test(name)) forbidden();
     return original.call(this, path, ...args);
   }

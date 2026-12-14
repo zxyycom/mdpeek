@@ -1,7 +1,7 @@
-import { locate, read, readFailure, relativeName, type LocalFile } from "./files.ts";
-import { parseMarkdown, type Markdown, type Reference } from "./markdown.ts";
+import { isExternal, isMarkdown, locate, read, readFailure, relativeName, type LocalFile } from "./files.ts";
+import { parseMarkdown, type Markdown, type Reference, type Section } from "./markdown.ts";
 
-interface PreviewRequest {
+export interface PreviewRequest {
   root: string;
   entry: LocalFile;
   source: string;
@@ -9,20 +9,21 @@ interface PreviewRequest {
   showRoot: boolean;
 }
 
-interface Group {
-  file: LocalFile;
-  id: number;
-  header: string;
-  depth: number;
-  links: Reference[];
-}
-
-type Resolution = { line: number | undefined } | { warning: string };
-
 interface Target {
   address: string;
   key: string;
-  result: Resolution;
+  warning?: string;
+}
+
+interface LocalTarget extends Target {
+  file: LocalFile;
+  section: Section | undefined;
+}
+
+interface Pending {
+  target: LocalTarget;
+  parent: number;
+  number: number;
 }
 
 function linkAddress(from: LocalFile, href: string, name: string | undefined, fragment: string) {
@@ -33,6 +34,7 @@ function linkAddress(from: LocalFile, href: string, name: string | undefined, fr
 }
 
 interface VisibleGroup {
+  id: number;
   header: string;
   rows: { ref: Reference; target: Target }[];
 }
@@ -42,11 +44,11 @@ function field(text: string): string {
   return !text || /^@\d+(?:\s|$)|^"|^\s|\s$|[\x00-\x1f]/.test(text) ? JSON.stringify(text) : text;
 }
 
-function render(groups: VisibleGroup[], counts: Map<string, number>): string[] {
+function render(groups: VisibleGroup[], counts: ReadonlyMap<string, number>, depth: number): string[] {
   const aliases = new Map<string, { id: string; label: string }>();
 
-  function row({ number, label }: Reference, { address, key, result }: Target): string {
-    let prefix = `L${number}`;
+  function row({ number, label }: Reference, { address, key, warning }: Target): string {
+    let prefix = String(number);
     if ((counts.get(key) ?? 0) > 1) {
       const first = aliases.get(key);
       if (first) return `${prefix} ${first.id}${label === first.label ? "" : ` ${field(label)}`}`;
@@ -54,12 +56,11 @@ function render(groups: VisibleGroup[], counts: Map<string, number>): string[] {
       aliases.set(key, { id, label });
       prefix += ` ${id}`;
     }
-    const note = "warning" in result ? result.warning : result.line && `L${result.line}`;
-    return `${prefix} ${field(label)}\t${field(address)}${note ? ` (${note})` : ""}`;
+    return `${prefix} ${field(label)}\t${field(address)}${warning ? ` (${warning})` : ""}`;
   }
 
-  return groups.map(({ header, rows }) => {
-    const lines = [header];
+  return groups.map(({ id, header, rows }) => {
+    const lines = [`[${id && depth > 1 ? `${id} ` : ""}${header}]`];
     let heading: Reference["heading"];
     for (const { ref, target } of rows) {
       if (heading !== ref.heading && ref.heading?.title) lines.push(`# ${field(ref.heading.title)}`);
@@ -70,90 +71,153 @@ function render(groups: VisibleGroup[], counts: Map<string, number>): string[] {
   });
 }
 
-export function preview({ root, entry, source, depth, showRoot }: PreviewRequest) {
-  const first = parseMarkdown(source);
-  const pages = new Map([[entry.path, first]]);
-  const queue: Group[] = [{
-    file: entry, id: 0, header: `[入口 ${field(entry.name)}]`, depth: 0, links: first.links,
-  }];
-  const expanded = new Set<string>();
-  const seen = new Set<Reference>();
-  const groups: VisibleGroup[] = [];
-  const counts = new Map<string, number>();
-  const warnings: string[] = [];
+function readBranch<T>(load: () => T): T | { warning: string } {
+  try {
+    return load();
+  } catch (error) {
+    const warning = readFailure(error);
+    if (!warning) throw error;
+    return { warning };
+  }
+}
 
-  function page(file: LocalFile): Markdown {
+function linkReader(root: string, entry: LocalFile, first: Markdown) {
+  // Lookup uses the spelling under the root; aliases share content by real path.
+  const files = new Map<string, LocalFile | { warning: string }>([[entry.name, entry]]);
+  const pages = new Map<string, Markdown | { warning: string }>([[entry.path, first]]);
+
+  function lookup(name: string) {
+    const cached = files.get(name);
+    if (cached) return cached;
+    const file = readBranch(() => locate(root, name));
+    files.set(name, file);
+    return file;
+  }
+
+  function page(file: LocalFile) {
     const cached = pages.get(file.path);
     if (cached) return cached;
-    const parsed = parseMarkdown(read(file));
+    const content = readBranch(() => read(file));
+    const parsed = typeof content === "string" ? parseMarkdown(content) : content;
     pages.set(file.path, parsed);
     return parsed;
   }
 
-  function follow(group: Group, number: number, file: LocalFile, fragment: string): Resolution {
-    const expand = group.depth < depth && file.path !== group.file.path && file.path !== entry.path;
-    if (!fragment && !expand) return { line: undefined };
-    const anchor = decodeURIComponent(fragment.slice(1));
-    const target = page(file);
-    const section = fragment ? target.sections.get(anchor) : undefined;
-    if (fragment && !section) return { warning: "未找到锚点" };
-    const result = { line: section?.start };
+  function resolve(from: LocalFile, href: string): Target | LocalTarget {
+    if (isExternal(href)) return linkAddress(from, href, undefined, "");
+    const hash = href.indexOf("#");
+    const fragment = hash < 0 ? "" : href.slice(hash);
+    const location = hash < 0 ? href : href.slice(0, hash);
+    let name: string | undefined;
+    let file: LocalFile;
+    let anchor: string | undefined;
+    try {
+      const query = location.indexOf("?");
+      const path = decodeURIComponent(query < 0 ? location : location.slice(0, query));
+      name = path ? relativeName(root, path, from) : from.name;
+      if (!name.endsWith("/") && !isMarkdown(name)) {
+        return linkAddress(from, href, name, query < 0 ? fragment : href.slice(query));
+      }
+      const found = path ? lookup(name) : from;
+      if ("warning" in found) return { ...linkAddress(from, href, name, fragment), warning: found.warning };
+      file = found;
+      name = file.name;
+      if (fragment) anchor = decodeURIComponent(fragment.slice(1));
+    } catch (error) {
+      const warning = error instanceof URIError ? "地址编码无效" : readFailure(error);
+      if (!warning) throw error;
+      return { ...linkAddress(from, href, name, fragment), warning };
+    }
+    const target = linkAddress(from, href, name, fragment);
+    if (anchor === undefined) return { ...target, file, section: undefined };
+    const document = page(file);
+    if ("warning" in document) return { ...target, warning: document.warning };
+    const section = document.sections.get(anchor);
+    if (!section) return { ...target, warning: "未找到锚点" };
+    return { ...target, file, section };
+  }
 
-    const range = `${file.path}\0${section?.start ?? 0}`;
-    if (!expand || expanded.has(range)) return result;
-    expanded.add(range);
-    // Claim each occurrence at its first breadth-first route, before assigning group IDs.
-    const links = target.links.filter(ref => {
+  return { resolve, page };
+}
+
+export function* previewLayers(
+  { root, entry, source, depth, showRoot }: PreviewRequest,
+  mode: "each" | "final",
+) {
+  if (mode === "each" || depth === 0) {
+    yield { depth: 0, groups: [], warnings: [], links: 0, newLinks: 0, targets: 0 };
+  }
+  if (depth === 0) return;
+
+  const first = parseMarkdown(source);
+  const { resolve, page } = linkReader(root, entry, first);
+  const queued = new Map<string, LocalTarget>();
+  const seen = new Set<Reference>();
+  const groups: VisibleGroup[] = [];
+  const counts = new Map<string, number>();
+  let pending: Pending[] = [];
+  let links = 0;
+  let nextId = 1;
+
+  function visit(from: LocalFile, parent: number, { number, href }: Reference): Target {
+    const target = resolve(from, href);
+    if (!("file" in target) || target.file.path === from.path || target.file.path === entry.path) return target;
+    // Only the first route expands. Every occurrence retains a deferred read failure.
+    const existing = queued.get(target.key);
+    if (existing) return existing;
+    queued.set(target.key, target);
+    pending.push({ target, parent, number });
+    return target;
+  }
+
+  function collect(file: LocalFile, id: number, header: string, refs: Reference[]) {
+    const rows = refs.map(ref => ({ ref, target: visit(file, id, ref) }));
+    if (rows.length && (id || showRoot)) {
+      groups.push({ id, header, rows });
+      links += rows.length;
+      for (const { target } of rows) {
+        counts.set(target.key, (counts.get(target.key) ?? 0) + 1);
+      }
+    }
+    return rows;
+  }
+
+  function expand({ target, parent, number }: Pending) {
+    const { file, section } = target;
+    const document = page(file);
+    if ("warning" in document) {
+      target.warning = document.warning;
+      return;
+    }
+    const refs = document.links.filter(ref => {
       if (section && (ref.number < section.start || ref.number >= section.end)) return false;
       if (seen.has(ref)) return false;
       seen.add(ref);
       return true;
     });
-    if (!links.length) return result;
-    const id = queue.length;
-    const parent = group.id ? `${group.id}:` : "";
-    const header = `[${depth > 1 ? `${id} ` : ""}${parent}L${number} → ${field(file.name + fragment)}]`;
-    queue.push({ file, id, header, depth: group.depth + 1, links });
-    return result;
+    if (!refs.length) return;
+    const origin = parent ? `${parent}:${number}` : String(number);
+    collect(file, nextId++, `${origin} → ${field(target.address)}`, refs);
   }
 
-  function visit(group: Group, { number, href }: Reference): Target {
-    const hash = href.indexOf("#");
-    const fragment = hash < 0 ? "" : href.slice(hash);
-    const location = hash < 0 ? href : href.slice(0, hash);
-    // A missing file still has a root-relative name; only a resolved file
-    // can replace it with the canonical spelling of a symlink target.
-    let name: string | undefined;
-    let result: Resolution;
-    try {
-      const path = decodeURIComponent(location.replace(/\?.*$/, ""));
-      name = path ? relativeName(root, path, group.file) : group.file.name;
-      const file = path ? locate(root, name) : group.file;
-      name = file.name;
-      result = follow(group, number, file, fragment);
-    } catch (error) {
-      const warning = error instanceof URIError ? "地址编码无效" : readFailure(error);
-      if (!warning) throw error;
-      result = { warning };
-    }
-    return { ...linkAddress(group.file, href, name, fragment), result };
-  }
-
-  // Hidden entry links still drive traversal but never count toward aliases.
-  for (const group of queue) {
-    const rows: VisibleGroup["rows"] = [];
-    for (const ref of group.links) {
-      const target = visit(group, ref);
-      if (!showRoot && group.depth === 0) {
-        if ("warning" in target.result) {
-          warnings.push(`${group.file.name}:L${ref.number} → ${target.address}：${target.result.warning}`);
-        }
-        continue;
+  const rootRows = collect(entry, 0, `入口 ${field(entry.name)}`, first.links);
+  const warnings: string[] = [];
+  let previous = 0;
+  // Yield before opening the next frontier. Only anchors need content at the boundary.
+  for (let level = 1; level <= depth; level++) {
+    const frontier = pending;
+    pending = [];
+    for (const item of frontier) expand(item);
+    if (level === 1 && !showRoot) {
+      for (const { ref, target } of rootRows) {
+        if (target.warning) warnings.push(`${entry.name}:L${ref.number} → ${field(target.address)}：${target.warning}`);
       }
-      counts.set(target.key, (counts.get(target.key) ?? 0) + 1);
-      rows.push({ ref, target });
     }
-    if (rows.length) groups.push({ header: group.header, rows });
+    const newLinks = links - previous;
+    previous = links;
+    if (mode === "final" && level < depth && newLinks) continue;
+    const current = mode === "final" ? depth : level;
+    yield { depth: current, groups: render(groups, counts, current), warnings, links, newLinks, targets: counts.size };
+    if (mode === "final" || !newLinks) return;
   }
-  return { groups: render(groups, counts), warnings };
 }

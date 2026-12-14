@@ -26,11 +26,16 @@ export function readFailure(error: unknown): string | undefined {
   }
 }
 
+export function isExternal(path: string): boolean {
+  if (sep === "\\" && /^[a-z]:[\\/]/i.test(path)) return false;
+  return /^[a-z][a-z\d+.-]*:/i.test(path);
+}
+
 function localPath(input: string): string {
   const path = input.replaceAll("\\", "/");
   if (path.startsWith("//")) throw new ReadError("不读取网络路径");
+  if (isExternal(path)) throw new ReadError("不读取外部地址");
   const rest = sep === "\\" ? path.replace(/^[a-z]:(?=\/)/i, "") : path;
-  if (/^[a-z][a-z\d+.-]*:/i.test(rest)) throw new ReadError("不读取外部地址");
   if (/[:\x00-\x1f]/.test(rest)) throw new ReadError("无效路径");
   if (sep === "\\") {
     for (const part of rest.split("/")) {
@@ -51,8 +56,12 @@ function inside(root: string, path: string): string {
   return name;
 }
 
+export function isMarkdown(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
+}
+
 function checkMarkdown(path: string): void {
-  if (!/\.(md|markdown)$/i.test(path)) throw new ReadError("仅支持 Markdown 文件");
+  if (!isMarkdown(path)) throw new ReadError("仅支持 Markdown 文件");
 }
 
 // Compute a displayable root-relative name even when the file is missing.
