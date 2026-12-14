@@ -1,26 +1,29 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export class ReadError extends Error {}
+class ReadError extends Error {}
 
 export interface LocalFile {
   path: string;
   name: string;
 }
 
-export function failure(error: unknown): string {
+export function readFailure(error: unknown): string | undefined {
   if (error instanceof ReadError) return error.message;
-  if (error instanceof URIError) return "地址编码无效";
-  if (error instanceof Error && "code" in error) {
-    switch (error.code) {
-      case "ENOENT":
-      case "ENOTDIR": return "文件不存在";
-      case "EACCES":
-      case "EPERM": return "无读取权限";
-      case "ELOOP": return "符号链接循环";
-    }
+  if (!(error instanceof Error) || !("code" in error)) return;
+  switch (error.code) {
+    case "ENOENT":
+    case "ENOTDIR": return "文件不存在";
+    case "EACCES":
+    case "EPERM":
+    case "ERR_ACCESS_DENIED": return "无读取权限";
+    case "ELOOP": return "符号链接循环";
+    case "ENAMETOOLONG": return "路径过长";
+    case "EISDIR": return "目录路径，不是普通文件";
+    case "ERR_FS_FILE_TOO_LARGE":
+    case "ERR_STRING_TOO_LONG": return "文件过大";
+    default: return "syscall" in error ? "文件系统读取失败" : undefined;
   }
-  return "无法读取或解析 Markdown";
 }
 
 function localPath(input: string): string {
@@ -52,10 +55,6 @@ function checkMarkdown(path: string): void {
   if (!/\.(md|markdown)$/i.test(path)) throw new ReadError("仅支持 Markdown 文件");
 }
 
-export function readingRoot(cwd: string): string {
-  return realpathSync.native(localPath(cwd));
-}
-
 // Compute a displayable root-relative name even when the file is missing.
 export function relativeName(root: string, input: string, from?: LocalFile): string {
   const local = localPath(input);
@@ -81,8 +80,8 @@ export function locate(root: string, name: string): LocalFile {
     if (stat.isSymbolicLink()) {
       if (++hops > 40) throw new ReadError("符号链接循环或过深");
       const target = resolve(current, localPath(readlinkSync(next)));
-      const name = inside(root, target);
-      if (name) remaining.unshift(...name.split(sep));
+      const targetName = inside(root, target);
+      if (targetName) remaining.unshift(...targetName.split(sep));
       current = root;
       continue;
     }
@@ -99,4 +98,10 @@ export function locate(root: string, name: string): LocalFile {
 
 export function read(file: LocalFile): string {
   return readFileSync(file.path, "utf8").replace(/^\uFEFF/, "");
+}
+
+export function readEntry(cwd: string, input: string) {
+  const root = realpathSync.native(localPath(cwd));
+  const entry = locate(root, relativeName(root, input));
+  return { root, entry, source: read(entry) };
 }

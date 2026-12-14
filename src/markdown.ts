@@ -15,7 +15,7 @@ export interface LinkLine {
   parts: (Reference | Context)[];
 }
 
-// A cell boundary separates text visually but consumes no window space.
+// One Unicode code point per entry; null is a zero-width table cell boundary.
 type Context = (string | null)[];
 
 interface Section {
@@ -66,10 +66,14 @@ export function parseMarkdown(source: string): Markdown {
     const row = rows.get(number);
     if (!row || text === "" || (text === null && !row.parts.length)) return;
     const last = row.parts.at(-1);
-    const context = Array.isArray(last) ? last : [];
-    if (context !== last) row.parts.push(context);
-    if (text === null) context.push(null);
-    else for (const char of text) context.push(char);
+    if (!Array.isArray(last)) {
+      row.parts.push(text === null ? [null] : Array.from(text));
+    } else if (text === null) {
+      last.push(null);
+    } else {
+      // Append formatted runs without spreading unbounded input into push().
+      for (const char of text) last.push(char);
+    }
   }
 
   for (const node of walk(tree)) {
@@ -78,9 +82,11 @@ export function parseMarkdown(source: string): Markdown {
     switch (node.type) {
       case "heading": {
         // Half-open intervals include subheadings, but not the next peer.
-        while ((open.at(-1)?.depth ?? 0) >= node.depth) {
-          const previous = open.pop();
-          if (previous) previous.end = line;
+        while (open.length) {
+          const previous = open.at(-1);
+          if (!previous || previous.depth < node.depth) break;
+          previous.end = line;
+          open.pop();
         }
         const section = { depth: node.depth, start: line, end: Infinity };
         sections.set(slugger.slug(visible(node)), section);
@@ -110,23 +116,30 @@ export function parseMarkdown(source: string): Markdown {
   return { lines, sections };
 }
 
+function renderContext(context: Context, prefix: number, suffix: number): string {
+  // Walk inwards from the neighbouring links, without charging for cell boundaries.
+  let start = 0;
+  let end = context.length;
+  while (start < end && prefix > 0) {
+    if (context[start++] !== null) prefix--;
+  }
+  while (end > start && suffix > 0) {
+    if (context[--end] !== null) suffix--;
+  }
+
+  // Touching windows may leave only separators between them. Keep those intact.
+  const omitted = start < end && context.some((char, i) => i >= start && i < end && char !== null);
+  const display = (chars: Context) => chars.map(char => char ?? " | ").join("");
+  if (!omitted) return display(context);
+  const ellipsis = start > 0 && end < context.length ? "…" : "";
+  return display(context.slice(0, start)) + ellipsis + display(context.slice(end));
+}
+
 export function snippet(row: LinkLine, numberLink: (ref: Reference) => string): string {
-  const before = 20;
-  const after = 10;
-  // Each gap belongs to its two neighbours. Render their union just once.
   return row.parts.map((part, index) => {
     if (!Array.isArray(part)) return `[${part.label}](${numberLink(part)})`;
-    const length = part.reduce((count, char) => char === null ? count : count + 1, 0);
-    const left = index === 0 ? 0 : after;
-    const right = index === row.parts.length - 1 ? length : length - before;
-    let position = 0;
-    return part.map(char => {
-      if (char === null) {
-        return left < right && position >= left && position <= right ? "" : " | ";
-      }
-      const offset = position++;
-      if (offset < left || offset >= right) return char;
-      return offset === left && left > 0 && right < length ? "…" : "";
-    }).join("");
+    const afterPrevious = index === 0 ? 0 : 10;
+    const beforeNext = index === row.parts.length - 1 ? 0 : 20;
+    return renderContext(part, afterPrevious, beforeNext);
   }).join("");
 }

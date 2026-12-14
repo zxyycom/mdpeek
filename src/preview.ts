@@ -1,5 +1,13 @@
-import { failure, locate, read, relativeName, type LocalFile } from "./files.ts";
+import { locate, read, readFailure, relativeName, type LocalFile } from "./files.ts";
 import { parseMarkdown, snippet, type LinkLine, type Markdown } from "./markdown.ts";
+
+interface PreviewRequest {
+  root: string;
+  entry: LocalFile;
+  source: string;
+  depth: number;
+  showRoot: boolean;
+}
 
 interface Group {
   file: LocalFile;
@@ -8,22 +16,49 @@ interface Group {
   lines: LinkLine[];
 }
 
-type Resolution = { line?: number; warning?: never } | { warning: string; line?: never };
+type Resolution = { line: number | undefined } | { warning: string };
 
-type Target = Resolution & {
+interface Target {
   address: string;
   key: string;
-};
+  result: Resolution;
+}
 
-export function preview(root: string, entry: LocalFile, source: string, depth: number, showRoot: boolean) {
+function linkAddress(from: LocalFile, href: string, name: string | undefined, fragment: string) {
+  if (name !== undefined) return { address: name + fragment, key: `${name}\0${fragment}` };
+  // Without a root-relative name, identical relative references can have different bases.
+  const base = /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(href) ? "" : from.name;
+  return { address: href, key: `raw\0${base}\0${href}` };
+}
+
+function addressTable() {
+  const lines: string[] = [];
+  const aliases = new Map<string, string>();
+
+  function numberLink({ address, key, result }: Target): string {
+    const id = `link${lines.length + 1}`;
+    const original = aliases.get(key);
+    if (original) {
+      lines.push(`${id} = ${original}`);
+    } else {
+      const note = "warning" in result ? result.warning : result.line && `L${result.line}`;
+      lines.push(`${id} → ${address}${note ? ` (${note})` : ""}`);
+      aliases.set(key, id);
+    }
+    return id;
+  }
+
+  return { lines, numberLink };
+}
+
+export function preview({ root, entry, source, depth, showRoot }: PreviewRequest) {
   const first = parseMarkdown(source);
   const pages = new Map([[entry.path, first]]);
   const queue: Group[] = [{ file: entry, route: entry.name, depth: 0, lines: first.lines }];
   const expanded = new Set<string>();
-  const seen = new Set<LinkLine>();
+  const seenRows = new Set<LinkLine>();
   const groups: string[] = [];
-  const addresses: string[] = [];
-  const aliases = new Map<string, string>();
+  const addresses = addressTable();
   const warnings: string[] = [];
 
   function page(file: LocalFile): Markdown {
@@ -35,14 +70,17 @@ export function preview(root: string, entry: LocalFile, source: string, depth: n
   }
 
   function follow(group: Group, number: number, file: LocalFile, fragment: string): Resolution {
-    const section = fragment ? page(file).sections.get(decodeURIComponent(fragment.slice(1))) : undefined;
+    const expand = group.depth < depth && file.path !== group.file.path && file.path !== entry.path;
+    if (!fragment && !expand) return { line: undefined };
+    const anchor = decodeURIComponent(fragment.slice(1));
+    const target = page(file);
+    const section = fragment ? target.sections.get(anchor) : undefined;
     if (fragment && !section) return { warning: "未找到锚点" };
     const result = { line: section?.start };
-    if (group.depth >= depth || file.path === group.file.path || file.path === entry.path) return result;
 
     const range = `${file.path}\0${section?.start ?? 0}`;
-    if (expanded.has(range)) return result;
-    const lines = page(file).lines;
+    if (!expand || expanded.has(range)) return result;
+    const { lines } = target;
     queue.push({
       file,
       route: `${group.route}:L${number} → ${file.name}${fragment}`,
@@ -68,24 +106,11 @@ export function preview(root: string, entry: LocalFile, source: string, depth: n
       name = file.name;
       result = follow(group, row.number, file, fragment);
     } catch (error) {
-      result = { warning: failure(error) };
+      const warning = error instanceof URIError ? "地址编码无效" : readFailure(error);
+      if (!warning) throw error;
+      result = { warning };
     }
-    if (name !== undefined) return { address: name + fragment, key: `${name}\0${fragment}`, ...result };
-    const base = /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(href) ? "" : group.file.name;
-    return { address: href, key: `raw\0${base}\0${href}`, ...result };
-  }
-
-  function numberLink({ address, key, line, warning }: Target): string {
-    const id = `link${addresses.length + 1}`;
-    const original = aliases.get(key);
-    if (original) {
-      addresses.push(`${id} = ${original}`);
-    } else {
-      const note = warning ?? (line ? `L${line}` : "");
-      addresses.push(`${id} → ${address}${note ? ` (${note})` : ""}`);
-      aliases.set(key, id);
-    }
-    return id;
+    return { ...linkAddress(group.file, href, name, fragment), result };
   }
 
   // Appending to the queue gives breadth-first order. Overlapping sections
@@ -93,23 +118,23 @@ export function preview(root: string, entry: LocalFile, source: string, depth: n
   for (const group of queue) {
     const rows: string[] = [];
     for (const row of group.lines) {
-      if (seen.has(row)) continue;
-      seen.add(row);
+      if (seenRows.has(row)) continue;
+      seenRows.add(row);
       if (!showRoot && group.depth === 0) {
         for (const part of row.parts) {
           if (Array.isArray(part)) continue;
-          const target = visit(group, row, part.href);
-          if (target.warning) {
-            warnings.push(`${group.file.name}:L${row.number} → ${target.address}：${target.warning}`);
+          const { address, result } = visit(group, row, part.href);
+          if ("warning" in result) {
+            warnings.push(`${group.file.name}:L${row.number} → ${address}：${result.warning}`);
           }
         }
         continue;
       }
-      const text = snippet(row, ref => numberLink(visit(group, row, ref.href)));
+      const text = snippet(row, ref => addresses.numberLink(visit(group, row, ref.href)));
       rows.push(`L${row.number}  ${text}`);
     }
     if (rows.length) groups.push([group.route, ...rows].join("\n"));
   }
-  if (addresses.length) groups.push(addresses.join("\n"));
+  if (addresses.lines.length) groups.push(addresses.lines.join("\n"));
   return { groups, warnings };
 }
