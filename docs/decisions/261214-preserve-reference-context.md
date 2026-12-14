@@ -2,7 +2,7 @@
 title: 保留引用语境，只压缩重复地址
 id: 261214-preserve-reference-context
 status: active
-alignment: unaligned
+alignment: aligned
 createdAt: 2026-12-14T03:50:15Z
 purpose: 让读者能解释每次跳转的适用场景并回查原文
 background: 同一地址可能对应不同任务，同一文件也可能被引用到不同章节
