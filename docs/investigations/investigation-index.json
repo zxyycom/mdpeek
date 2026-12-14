@@ -1,6 +1,24 @@
 {
   "definitionVersion": 11,
   "entries": {
+    "261214-compare-reading-scenarios": {
+      "formedAt": "2026-12-14T05:44:29Z",
+      "name": "compare-reading-scenarios",
+      "question": "同样读齐正文，目标出现时机和已有路径如何影响预读的串行轮次、返回量与输入成本？",
+      "relations": [],
+      "resourceIds": [
+        "261214-compare-reading-scenarios/depth-estimates.md",
+        "261214-compare-reading-scenarios/format-comparison.md",
+        "261214-compare-reading-scenarios/reading-cost.md"
+      ],
+      "sourcePath": "261214-compare-reading-scenarios.md",
+      "tags": [
+        "markdown",
+        "navigation",
+        "preview"
+      ],
+      "title": "单目标、双方向与途中转向：预读何时能少等一轮"
+    },
     "261214-measure-preview-windows": {
       "formedAt": "2026-12-14T03:47:04Z",
       "name": "measure-preview-windows",
@@ -20,6 +38,7 @@
   "schemaVersion": 4,
   "sourceRevision": {
     "entries": {
+      "261214-compare-reading-scenarios": "sha256:750081a773cdaa7ef2b57c91b2134663789c64230ecbcfc8fa3a8be306187c9d",
       "261214-measure-preview-windows": "sha256:3f46d0f8d6ea203f90539f02ab82228ba7bcad01e9adc312a97879cd8fc9ae07"
     },
     "metadata": "sha256:ad239f69455040edff99a6eaf4b9225367dda57fc00a297a785bfbc73a34be7b"
