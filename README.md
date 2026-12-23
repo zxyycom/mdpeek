@@ -79,13 +79,24 @@ node ../tools/mdpeek.min.mjs A.md
 
 ## 用 Just Run 安装和组合
 
-以下用法针对本地进程。命令和动作都以调用时的工作目录为读取根，不是请求文件或插件所在目录。用独立的 `JR_HOME` 试用，任选一种安装方式：
+在本地进程中，命令和动作都以调用时的工作目录为读取根。请求文件和插件的位置不改变读取根。以下示例在独立的 `JR_HOME` 中试用同版制品。
 
-- **本机命令**：把目录发行物（含 `jr.yaml` 和版本子目录）放到 `JR_HOME/sources/local/mdpeek`，运行 `global-jr use mdpeek --source local`。在无配置的文档目录中用 `jr mdpeek A.md --links 1`。单独执行 `install mdpeek` 只预取，不启用。
-- **项目锁定目录发行版**：在使用方 `jr.yaml` 写入 `plugins: {docs: {project: mdpeek, source: local}}`，执行 `global-jr install --project .`。本机和项目各自锁定，分别用 `global-jr update mdpeek` 和 `global-jr update docs --project .` 选新版。
-- **项目使用插件包**：在独立使用方 `jr.yaml` 写入 `plugins: {docs: {package: mdpeek}}`，准备 `package.json`，执行 `global-jr add ../mdpeek.tgz --project .`。需要 pnpm 11.9.0 和 tar，保留压缩包以便按锁恢复。
+### 在无配置目录运行命令
 
-项目安装后，在使用方保存下列 `request.yaml`，用 `global-jr run request.yaml` 读取[四文件样本](#试读从入口找到验证步骤)。每项的 `result` 分别为 `{text, diagnostics}`（命令的两路完整文本，保留换行）和 `--probe` 的统计数组。安装完成后，查询和执行不再需要发行源。
+将目录发行物（含 `jr.yaml` 和版本子目录）放到 `JR_HOME/sources/local/mdpeek`。运行 `global-jr use mdpeek --source local` 启用命令，再到文档目录运行 `jr mdpeek A.md --links 1`。单独执行 `global-jr install mdpeek` 只预取，不启用。
+
+### 在项目中组合动作
+
+在使用方项目根目录选择一种安装方式。下表用 `docs` 作插件别名。
+
+| 来源 | 使用方 `jr.yaml` | 安装命令 |
+| --- | --- | --- |
+| 上述本地目录源 | `plugins: {docs: {project: mdpeek, source: local}}` | `global-jr install --project .` |
+| 插件包（另备 `package.json`、pnpm 11.9.0 和 tar） | `plugins: {docs: {package: mdpeek}}` | `global-jr add ../mdpeek.tgz --project .` |
+
+安装后查询和执行可离线进行。目录源的本机命令和项目依赖分别用 `global-jr update mdpeek` 和 `global-jr update docs --project .` 更新。使用插件包时保留压缩包，以便按锁恢复。
+
+将[四文件样本](#试读从入口找到验证步骤)和下列 `request.yaml` 放在使用方根目录，执行 `global-jr run request.yaml`：
 
 ```yaml
 tasks:
@@ -95,15 +106,24 @@ tasks:
     run: {$docs.probe: {source: {files: [A.md, D.md], depth: 2, lineNumbers: true}}}
 ```
 
-`source` 也可由上游只读动作供值。指定单个 `file` 或非空路径数组 `files`；`lineNumbers` 和 `showRootLinks` 默认均为 `false`。`read` 默认自动选层，可选 `depth` 或 `budget`；`probe` 必填 `depth`，不接受 `budget`。参数错误、任一入口失败或正文超过显式预算会令动作失败。正常退层和分支诊断不算失败。
+`source` 可直接给出，也可由上游只读动作供值。用 `file` 指定单个入口，或用 `files` 指定非空路径数组。两者互斥。`lineNumbers` 和 `showRootLinks` 均为布尔值，默认 `false`。
 
-**作者打包**：准备 Node.js 24.18+、Bun、pnpm 11.9.0、tar 和 PATH 中已安装的 `global-jr`（Windows 可用 `global-jr.cmd`）。用 `global-jr --help` 确认提供 `pack`、`build`、`publish`。在 mdpeek 源码根目录完成 `npm ci` 后执行：
+| 动作 | `source` 中的选层参数 | 任务的 `result` |
+| --- | --- | --- |
+| `$docs.read` | 默认自动选层；可选 `depth`（对应 `--links`）或 [`budget` 字符串](#按预算选层) | `{text, diagnostics}`，分别对应标准输出和标准错误，保留换行 |
+| `$docs.probe` | 必填 `depth`，不接受 `budget` | [`--probe` 的统计数组](#用---probe-比较各层开销)，从零层开始 |
+
+`depth` 是非负安全整数。正常退层和分支提示属于成功结果。**任一入口失败时，动作整体失败**；[命令仍输出可读部分](#退出码与失败提示)。无效参数和正文超过显式预算也会令动作失败。
+
+### 从源码打包
+
+在源码根目录完成 `npm ci`，准备 Node.js 24.18+、Bun、pnpm 11.9.0、tar 和 PATH 中已安装的 `global-jr`（Windows 可用 `global-jr.cmd`）。用 `global-jr --help` 确认提供 `pack`、`build` 和 `publish`，再运行：
 
 ```sh
 npm run pack:jr -- "<新输出目录>"
 ```
 
-只传一个尚不存在的目录，父目录须已存在。无需检出 JR。脚本在临时 `JR_HOME` 下使用上述公开命令，`publish` 只生成本地目录发行物，不上传或安装。校验通过后新建输出目录，写入普通 npm 包、插件包 `mdpeek.tgz`、构建记录 `build/` 和目录发行物 `mdpeek/`。
+只传一个尚不存在的目录，父目录须已存在。保持 npm 生命周期脚本启用，让 `prepack` 重新构建两个入口。脚本使用临时 `JR_HOME`，校验后写出普通 npm 包、插件包 `mdpeek.tgz`、构建记录 `build/` 和目录发行物 `mdpeek/`。这里的 `publish` 只生成本地文件。
 
 ## 试读：从入口找到验证步骤
 
