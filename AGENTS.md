@@ -6,7 +6,7 @@
 
 | 验收范围 | 实现入口 | 对应测试 |
 | --- | --- | --- |
-| 命令边界：参数、正文、读取根与真实落点、输出通道、退出码 | [命令入口](src/cli.ts)、[文件读取](src/files.ts) | `test/cli.test.mjs` |
+| 命令边界：参数、正文与行号、读取根、入口去重与部分失败、输出通道和退出码 | [命令入口](src/cli.ts)、[文件读取](src/files.ts) | `test/cli.test.mjs` |
 | 探测与选层：输出计量、预算校验、整层回退 | [计量与限额](src/budget.ts)、[命令入口](src/cli.ts) | `test/cli.test.mjs` |
 | 解析：链接显示名与行号、所属小标题、锚点范围 | [Markdown 解析](src/markdown.ts) | `test/markdown.test.mjs` |
 | 遍历：深度、父组定位、章节展开、回环、重复编号与分支提示 | [链接索引](src/preview.ts) | `test/preview.test.mjs` |
@@ -22,7 +22,7 @@
 
 ## 记录入口
 
-预读相关依据：[默认预算和完整选层的取舍](docs/decisions/261214-auto-budget-link-preview.md)、[不同阅读场景的批次和输入对比](docs/investigations/261214-compare-reading-scenarios.md)。
+预读相关依据：[多入口共享预算和按需编号](docs/decisions/261223-batch-markdown-entries.md)、[不同阅读场景的批次和输入对比](docs/investigations/261214-compare-reading-scenarios.md)。
 
 - [决策索引](docs/decisions/decision-index.json)：用 `decision-records` 维护长期取舍。先按 `status` 判断是否仍适用，再看 `alignment`；标记 `aligned` 需有实现与验收依据。
 - [调查索引](docs/investigations/investigation-index.json)：用 `investigation-report` 维护样本、方法和结论。正文说明适用范围与局限，复算数据和试排细节放在该报告的随附资源中。

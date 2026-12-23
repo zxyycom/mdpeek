@@ -31,12 +31,15 @@ function run(root, args = [], expectedStatus = 0) {
 
 test("--links 0 和 --probe 0 即使另列入口也不探查目标，计量保留空行和缩进", t => {
   const root = project(t, {
-    "A.md": "# 入口\n\n  保留缩进\n[索引](unread.md)\n",
+    "A.md": "# 入口\r\n\r  保留缩进\n[索引](unread.md)\n",
     "unread.md": "[下一步](A.md)",
   });
   const { stdout, stderr } = run(root, ["--links", "0", "--show-root-links"]);
-  assert.equal(stdout, "L1  # 入口\nL2  \nL3    保留缩进\nL4  [索引](unread.md)\n");
+  assert.equal(stdout, "# 入口\n\n  保留缩进\n[索引](unread.md)\n");
   assert.equal(stderr, "");
+  const numbered = run(root, ["--line-numbers", "--links", "0"]);
+  assert.equal(numbered.stdout, "L1  # 入口\nL2  \nL3    保留缩进\nL4  [索引](unread.md)\n");
+  assert.equal(numbered.stderr, "");
   const probe = run(root, ["--probe", "0", "--show-root-links"]);
   assert.equal(probe.stderr, "");
   assert.deepEqual(JSON.parse(probe.stdout), [
@@ -50,7 +53,7 @@ test("默认和仅加 --show-root-links 都自动预读多层，入口断链提�
     "B.md": "[安装](C.md)",
     "C.md": "[更深](A.md)",
   });
-  const body = ["L1  [索引](B.md)", "L2  [缺](lost.md)"];
+  const body = ["[索引](B.md)", "[缺](lost.md)"];
   const index = ["[1 1 → B.md]", "1 安装\tC.md", "[2 1:1 → C.md]", "1 更深\tA.md"];
   const hidden = run(root);
   assert.deepEqual(hidden.stdout.split(/\r?\n/).filter(Boolean), [...body, ...index]);
@@ -90,9 +93,41 @@ test("--links 2 不读取外部、网络、根外、符号链接越界及非 Mar
 });
 
 test("入口缺失以 1 退出，只在 stderr 标明入口和原因", t => {
-  const { stdout, stderr } = run(project(t, {}), [], 1);
+  const root = project(t, {});
+  const { stdout, stderr } = run(root, [], 1);
   assert.equal(stdout, "");
   assert.match(stderr, /A\.md.*不存在/);
+  const none = run(root, ["B.md", "--probe", "2"], 1);
+  assert.equal(none.stdout, "");
+  assert.match(none.stderr, /A\.md.*不存在\n.*B\.md.*不存在/);
+});
+
+test("入口按真实路径去重，越界、网络和非 Markdown 入口不阻断其他正文与探测", t => {
+  const root = project(t, {
+    "docs/A.md": "\uFEFF正文\r\n[不探查](unread.md)",
+    "other.txt": "不能读取",
+    "../sibling/private.md": "不能读取",
+  });
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(join(root, "docs"), join(root, "alias"), kind);
+  symlinkSync(join(dirname(root), "sibling"), join(root, "escape"), kind);
+  const same = ["alias/A.md", "./docs/A.md", join(root, "docs", "A.md")];
+  const single = invoke(root, cli, [...same, "--links", "0"]);
+  assert.equal(single.stdout, "正文\n[不探查](unread.md)\n");
+  assert.equal(single.stderr, "");
+
+  const inputs = ["missing.md", ...same, "../sibling/private.md", "escape/private.md",
+    "//mdpeek.invalid/share/net.md", "other.txt"];
+  const direct = invoke(root, cli, [...inputs, "--links", "0"], 1);
+  assert.equal(direct.stdout, "[正文 docs/A.md]\n" + single.stdout);
+  assert.match(direct.stderr, /missing\.md.*不存在/);
+  assert.match(direct.stderr, /sibling\/private\.md.*越出/);
+  assert.match(direct.stderr, /escape\/private\.md.*越出/);
+  assert.match(direct.stderr, /net\.md.*网络/);
+  assert.match(direct.stderr, /other\.txt.*Markdown/);
+  const probe = invoke(root, cli, [...inputs, "--probe", "0"], 1);
+  assert.equal(probe.stderr, direct.stderr);
+  assert.deepEqual(JSON.parse(probe.stdout), [{ depth: 0, ...sizeOf(direct), links: 0, newLinks: 0, targets: 0 }]);
 });
 
 test("独立单文件无需项目依赖即可显示帮助并完整输出 README 两层示例", t => {
@@ -106,16 +141,28 @@ test("独立单文件无需项目依赖即可显示帮助并完整输出 README 
   copyFileSync(cli, standalone);
   const help = invoke(root, standalone, ["--help"]);
   assert.equal(help.stderr, "");
-  for (const option of ["--budget", "--probe", "--links", "--show-root-links"]) {
+  for (const option of ["--budget", "--probe", "--links", "--show-root-links", "--line-numbers"]) {
     assert.ok(help.stdout.includes(option), option);
   }
   const { stdout, stderr } = invoke(root, standalone, ["A.md", "--links", "2"]);
   assert.equal(stderr, "");
   assert.equal(stdout, [
-    "L1  # 开始", "L2  请看[指南](B.md)。", "",
+    "# 开始", "请看[指南](B.md)。", "",
     "[1 2 → B.md]", "1 @1 安装\tC.md#安装", "2 @1 重新部署", "2 @1", "",
     "[2 1:1 → C.md#安装]", "# 安装", "2 验证\tD.md", "",
   ].join("\n"));
+  const pair = invoke(root, standalone, ["A.md", "D.md", "--links", "0"]);
+  assert.equal(pair.stderr, "");
+  assert.equal(pair.stdout, [
+    "[正文 A.md]", "# 开始", "请看[指南](B.md)。", "",
+    "[正文 D.md]", "# 验证", "打开本地预览，应能看到首页。", "",
+  ].join("\n"));
+  const probe = invoke(root, standalone, ["A.md", "--probe", "5"]);
+  assert.equal(probe.stderr, "");
+  assert.deepEqual(JSON.parse(probe.stdout).map(p => [p.depth, p.newLinks]), [[0, 0], [1, 3], [2, 1], [3, 0]]);
+  const shown = invoke(root, standalone, ["A.md", "--probe", "5", "--show-root-links"]);
+  assert.equal(shown.stderr, "");
+  assert.equal(JSON.parse(shown.stdout)[1].newLinks, 4);
 });
 
 test("预算拒绝空项、未知或重复指标、负数及不安全或非十进制整数", () => {
@@ -144,6 +191,7 @@ test("四项预算同时生效，等于上限可选，任一项差一即超限�
 
 test("无效值、互斥或重复选项在探查入口前以 2 退出，只在 stderr 报参数错误", t => {
   const root = project(t, { "unread.md": "不应探查" });
+  assert.match(invoke(root, cli, [], 2).stderr, /入口/);
   for (const [args, reason] of [
     [["--links", "1.5"], /--links.*非负整数/],
     [["--probe", "9007199254740992"], /--probe.*安全/],
@@ -154,6 +202,7 @@ test("无效值、互斥或重复选项在探查入口前以 2 退出，只在 s
     [["--budget", "bytes=1", "--budget", "lines=1"], /--budget.*重复/],
     [["--probe", "0", "--probe", "0"], /--probe.*重复/],
     [["--show-root-links", "--show-root-links"], /--show-root-links.*重复/],
+    [["--line-numbers", "--line-numbers"], /--line-numbers.*重复/],
   ]) {
     const { stdout, stderr } = invoke(root, cli, ["unread.md", ...args], 2);
     assert.equal(stdout, "");
@@ -169,6 +218,60 @@ function sizeOf({ stdout, stderr }) {
   return { chars, bytes, lines, tokens: { mixed: Math.ceil((chars + bytes) / 6), bytes: Math.ceil(bytes / 3) } };
 }
 
+test("多入口共享完整层、目标和预算，按各自目录及来源行定位，退层撤销跨层编号", t => {
+  const root = project(t, {
+    "A.md": "[共享](B.md)[另一个入口](docs/A.md)[本地](docs/B.md)\n[缺](lost.md)",
+    "docs/A.md": "# 另册\n[共享](../B.md)[缺](lost.md)",
+    "B.md": "[继续](C.md)",
+    "docs/B.md": "[返回](../A.md)",
+    "C.md": "[返回](A.md)",
+  });
+  const inputs = ["docs/A.md", "./A.md", "docs/A.md"];
+  const probe = invoke(root, cli, [...inputs, "--probe", "2"]);
+  assert.equal(probe.stderr, "");
+  const direct = [0, 1, 2].map(depth => invoke(root, cli, [...inputs, "--links", String(depth)]));
+  const counts = [[0, 0, 0], [2, 2, 2], [3, 1, 2]];
+  assert.deepEqual(JSON.parse(probe.stdout), counts.map(([links, newLinks, targets], depth) => ({
+    depth, ...sizeOf(direct[depth]), links, newLinks, targets,
+  })));
+  const [body, one, two] = direct;
+  assert.equal(body.stderr, "");
+  assert.equal(body.stdout, [
+    "[正文 docs/A.md]", "# 另册", "[共享](../B.md)[缺](lost.md)", "",
+    "[正文 A.md]", "[共享](B.md)[另一个入口](docs/A.md)[本地](docs/B.md)", "[缺](lost.md)", "",
+  ].join("\n"));
+  assert.equal(one.stdout, body.stdout + [
+    "", "[docs/A.md:L2 → B.md]", "1 继续\tC.md", "", "[A.md:L1 → docs/B.md]", "1 返回\tA.md", "",
+  ].join("\n"));
+  assert.match(one.stderr, /docs\/A\.md:L2 → docs\/lost\.md.*\nmdpeek: A\.md:L2 → lost\.md/);
+  assert.match(two.stdout, /\[3 1:1 → C\.md\]\n1 @1\n$/);
+  const limited = invoke(root, cli, [...inputs, "--budget", `bytes=${sizeOf(one).bytes}`]);
+  assert.equal(limited.stdout, one.stdout);
+  assert.ok(limited.stderr.startsWith(one.stderr));
+  assert.match(limited.stderr, /第 2 层.*bytes.*第 1 层/);
+  const over = invoke(root, cli, [...inputs, "--budget", `lines=${sizeOf(body).lines - 1}`], 1);
+  assert.equal(over.stdout, "");
+  assert.match(over.stderr, /正文超出预算/);
+});
+
+test("逐篇重置行号，入口间共用引用编号，探测计入两种显示选项", t => {
+  const root = project(t, {
+    "docs/A.md": "# 另册\n[共享](../B.md)",
+    "A.md": "[共享](B.md)[另一个入口](docs/A.md)",
+    "B.md": "正文",
+  });
+  const options = ["docs/A.md", "A.md", "--show-root-links", "--line-numbers"];
+  const shown = invoke(root, cli, [...options, "--links", "1"]);
+  assert.equal(shown.stderr, "");
+  assert.match(shown.stdout, /\[正文 docs\/A\.md\]\nL1  # 另册\nL2  /);
+  assert.match(shown.stdout, /\[正文 A\.md\]\nL1  \[共享\]/);
+  assert.match(shown.stdout, /\[入口 docs\/A\.md\]\n2 @1 共享\tB\.md/);
+  assert.match(shown.stdout, /\[入口 A\.md\]\n1 @1\n1 另一个入口\tdocs\/A\.md/);
+  const report = invoke(root, cli, [...options, "--probe", "1"]);
+  assert.equal(report.stderr, "");
+  assert.deepEqual(JSON.parse(report.stdout)[1], { depth: 1, ...sizeOf(shown), links: 3, newLinks: 3, targets: 2 });
+});
+
 test("探测逐层等于实际双通道输出，跨层重排编号并在首个无新增层停止", t => {
   const root = project(t, {
     "A.md": "𠮷\r\n[索引](B.md)\r\n[缺](lost.md)",
@@ -182,7 +285,7 @@ test("探测逐层等于实际双通道输出，跨层重排编号并在首个�
     const direct = run(root, ["--links", String(depth)]);
     if (depth === 0) {
       assert.equal(direct.stderr, "");
-      assert.equal(direct.stdout, "L1  𠮷\nL2  [索引](B.md)\nL3  [缺](lost.md)\n");
+      assert.equal(direct.stdout, "𠮷\n[索引](B.md)\n[缺](lost.md)\n");
     } else {
       assert.match(direct.stderr, /^.*A\.md:L3.*lost\.md.*不存在.*\n$/);
     }
@@ -241,7 +344,7 @@ test("整层预算计入两通道，退层还原编号和诊断，不读取第�
 test("正文超过默认行数仍完整返回，显式同额则拒绝，两者均不探查目标", t => {
   const root = project(t, { "A.md": "[入口](unread.md)\n" + "行\n".repeat(500) });
   const body = run(root, ["--budget", "depth=0"]);
-  assert.match(body.stdout, /^L1  \[入口\][\s\S]*L501  行\n$/);
+  assert.equal(body.stdout, "[入口](unread.md)\n" + "行\n".repeat(500));
   assert.equal(body.stderr, "");
   const auto = run(root);
   assert.equal(auto.stdout, body.stdout);
@@ -264,7 +367,7 @@ test("默认预算整层退回；纯深度和仅限行数均不继承默认 toke
     "C.md": `[${label}](A.md)`,
   });
   const auto = run(root);
-  assert.equal(auto.stdout, "L1  [入口](B.md)\n\n[1 → B.md]\n1 深入\tC.md\n");
+  assert.equal(auto.stdout, "[入口](B.md)\n\n[1 → B.md]\n1 深入\tC.md\n");
   assert.match(auto.stderr, /^.*第 2 层.*tokens=.*> 8000.*第 1 层.*\n$/);
   const direct = run(root, ["--links", "2"]);
   assert.ok(direct.stdout.includes(label));
@@ -283,6 +386,6 @@ test("无新增时预算停在上一完整层；只有入口断链也不吞掉�
   assert.equal(stdout, one.stdout);
   assert.equal(stderr, "");
   const broken = run(project(t, { "A.md": "[缺](lost.md)" }), ["--budget", "lines=2"]);
-  assert.equal(broken.stdout, "L1  [缺](lost.md)\n");
+  assert.equal(broken.stdout, "[缺](lost.md)\n");
   assert.match(broken.stderr, /^.*A\.md:L1.*lost\.md.*不存在.*\n$/);
 });

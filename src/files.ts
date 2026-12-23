@@ -109,8 +109,24 @@ export function read(file: LocalFile): string {
   return readFileSync(file.path, "utf8").replace(/^\uFEFF/, "");
 }
 
-export function readEntry(cwd: string, input: string) {
+export interface Entry {
+  file: LocalFile;
+  source: string;
+}
+
+export function readEntries(cwd: string, inputs: string[]) {
   const root = realpathSync.native(localPath(cwd));
-  const entry = locate(root, relativeName(root, input));
-  return { root, entry, source: read(entry) };
+  const entries = new Map<string, Entry>();
+  const failures = [];
+  for (const input of new Set(inputs)) {
+    try {
+      const file = locate(root, relativeName(root, input));
+      if (!entries.has(file.path)) entries.set(file.path, { file, source: read(file) });
+    } catch (error) {
+      const reason = readFailure(error);
+      if (!reason) throw error;
+      failures.push({ input, reason });
+    }
+  }
+  return { root, entries, failures, multiple: entries.size + failures.length > 1 };
 }

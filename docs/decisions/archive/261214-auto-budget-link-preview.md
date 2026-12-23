@@ -1,7 +1,7 @@
 ---
 title: 按默认预算自动选择完整预读层，保留每条选路线索
 id: 261214-auto-budget-link-preview
-status: active
+status: archived
 alignment: aligned
 createdAt: 2026-12-14T10:02:42Z
 purpose: 让不同密度的文档都能一次读到正文和适量的完整链接索引，并能按来源回查原文

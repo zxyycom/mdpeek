@@ -5,22 +5,23 @@
   "metadata": {},
   "sourceRevision": {
     "entries": {
-      "261214-auto-budget-link-preview": "sha256:335273136870d0e37311045861f9c7f665b6a02316e367a70dbd3fb195a45cc7",
+      "261214-auto-budget-link-preview": "sha256:0b71bca94a21b79f2c3558c4ae738ca88c68e7a6afead0b264b5f87ae303f75d",
       "261214-budget-whole-preview-layers": "sha256:a8f5b198d720f9aa516b1c29ccf663044569580b2e1bc3dc6c48a2854e7bbaf5",
       "261214-compact-link-context": "sha256:bace73ed47a363f33950c016a285a37b1b10fd8892924adb900d2495a8ee84dd",
       "261214-follow-markdown-links": "sha256:e0160e9f8dd4b9dfb3a99a160409dff5ba191dab28792f8fda3fada62b56e9ee",
       "261214-preserve-reference-context": "sha256:49ebb972da4b6e96a1df9df9b0b7efeb6f936eb3f9ea4f2992ed1ce1c11c1b77",
       "261214-preview-only-new-context": "sha256:10ee4831f6d91b9fba67dc8a1fd35950304b1df3a7ee81a6f6f8558996d6e400",
-      "261214-trace-link-sources": "sha256:88f38239c3e0ca8e603d7278de046308156ce113054d7e2321df62692b2d641e"
+      "261214-trace-link-sources": "sha256:88f38239c3e0ca8e603d7278de046308156ce113054d7e2321df62692b2d641e",
+      "261223-batch-markdown-entries": "sha256:201b38d8150553c81fc651e3afba892812584ca290400f1e1365d7d896656d5e"
     },
     "metadata": "sha256:f072a7f67ac9bc191153034906027cabefa5e80bd40e104327b177a6bf9e0d0f"
   },
   "entries": {
     "261214-auto-budget-link-preview": {
       "name": "auto-budget-link-preview",
-      "sourcePath": "261214-auto-budget-link-preview.md",
+      "sourcePath": "archive/261214-auto-budget-link-preview.md",
       "title": "按默认预算自动选择完整预读层，保留每条选路线索",
-      "status": "active",
+      "status": "archived",
       "alignment": "aligned",
       "createdAt": "2026-12-14T10:02:42Z",
       "purpose": "让不同密度的文档都能一次读到正文和适量的完整链接索引，并能按来源回查原文",
@@ -164,6 +165,31 @@
           "type": "修订",
           "target": "261214-compact-link-context",
           "summary": "保留全宽索引和来源回查，省去索引行前缀、锚点目标行和类型标签"
+        }
+      ]
+    },
+    "261223-batch-markdown-entries": {
+      "name": "batch-markdown-entries",
+      "sourcePath": "261223-batch-markdown-entries.md",
+      "title": "多篇正文共享预读预算，行号按需显示",
+      "status": "active",
+      "alignment": "aligned",
+      "createdAt": "2026-12-23T09:45:44Z",
+      "purpose": "让已知的多个入口可以一起读，既保留完整正文，也保留按来源定位的能力",
+      "background": "单入口要求分开调用、重复预读，普通阅读也要为逐行前缀付出输入成本",
+      "decision": "正文按真实路径去重并按需编号，入口共享完整层索引和总预算，单个入口读取失败时继续处理其他入口",
+      "tags": [
+        "budget",
+        "links",
+        "navigation",
+        "preview",
+        "tokens"
+      ],
+      "relations": [
+        {
+          "type": "修订",
+          "target": "261214-auto-budget-link-preview",
+          "summary": "延续按整次返回选层，支持多入口并将正文行号改为显式选项"
         }
       ]
     }

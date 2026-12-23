@@ -1,10 +1,10 @@
-import { isExternal, isMarkdown, locate, read, readFailure, relativeName, type LocalFile } from "./files.ts";
+import { isExternal, isMarkdown, locate, read, readFailure, relativeName, type Entry, type LocalFile } from "./files.ts";
 import { parseMarkdown, type Markdown, type Reference, type Section } from "./markdown.ts";
 
 export interface PreviewRequest {
   root: string;
-  entry: LocalFile;
-  source: string;
+  entries: ReadonlyMap<string, Entry>;
+  multiple: boolean;
   depth: number;
   showRoot: boolean;
 }
@@ -22,8 +22,7 @@ interface LocalTarget extends Target {
 
 interface Pending {
   target: LocalTarget;
-  parent: number;
-  number: number;
+  origin: string;
 }
 
 function linkAddress(from: LocalFile, href: string, name: string | undefined, fragment: string) {
@@ -81,10 +80,16 @@ function readBranch<T>(load: () => T): T | { warning: string } {
   }
 }
 
-function linkReader(root: string, entry: LocalFile, first: Markdown) {
+function linkReader(root: string, entries: PreviewRequest["entries"]) {
   // Lookup uses the spelling under the root; aliases share content by real path.
-  const files = new Map<string, LocalFile | { warning: string }>([[entry.name, entry]]);
-  const pages = new Map<string, Markdown | { warning: string }>([[entry.path, first]]);
+  const files = new Map<string, LocalFile | { warning: string }>();
+  const pages = new Map<string, Markdown | { warning: string }>();
+  const roots = Array.from(entries.values(), ({ file, source }) => {
+    const parsed = parseMarkdown(source);
+    files.set(file.name, file);
+    pages.set(file.path, parsed);
+    return { file, links: parsed.links };
+  });
 
   function lookup(name: string) {
     const cached = files.get(name);
@@ -137,11 +142,11 @@ function linkReader(root: string, entry: LocalFile, first: Markdown) {
     return { ...target, file, section };
   }
 
-  return { resolve, page };
+  return { resolve, page, roots };
 }
 
 export function* previewLayers(
-  { root, entry, source, depth, showRoot }: PreviewRequest,
+  { root, entries, multiple, depth, showRoot }: PreviewRequest,
   mode: "each" | "final",
 ) {
   if (mode === "each" || depth === 0) {
@@ -149,8 +154,7 @@ export function* previewLayers(
   }
   if (depth === 0) return;
 
-  const first = parseMarkdown(source);
-  const { resolve, page } = linkReader(root, entry, first);
+  const { resolve, page, roots } = linkReader(root, entries);
   const queued = new Map<string, LocalTarget>();
   const seen = new Set<Reference>();
   const groups: VisibleGroup[] = [];
@@ -161,13 +165,18 @@ export function* previewLayers(
 
   function visit(from: LocalFile, parent: number, { number, href }: Reference): Target {
     const target = resolve(from, href);
-    if (!("file" in target) || target.file.path === from.path || target.file.path === entry.path) return target;
+    if (!("file" in target) || target.file.path === from.path || entries.has(target.file.path)) return target;
     // Only the first route expands. Every occurrence retains a deferred read failure.
     const existing = queued.get(target.key);
     if (existing) return existing;
     queued.set(target.key, target);
-    pending.push({ target, parent, number });
+    const origin = parent ? `${parent}:${number}` : rootOrigin(from, number);
+    pending.push({ target, origin });
     return target;
+  }
+
+  function rootOrigin(file: LocalFile, line: number): string {
+    return multiple ? `${field(file.name)}:L${line}` : String(line);
   }
 
   function collect(file: LocalFile, id: number, header: string, refs: Reference[]) {
@@ -182,7 +191,7 @@ export function* previewLayers(
     return rows;
   }
 
-  function expand({ target, parent, number }: Pending) {
+  function expand({ target, origin }: Pending) {
     const { file, section } = target;
     const document = page(file);
     if ("warning" in document) {
@@ -196,11 +205,12 @@ export function* previewLayers(
       return true;
     });
     if (!refs.length) return;
-    const origin = parent ? `${parent}:${number}` : String(number);
     collect(file, nextId++, `${origin} → ${field(target.address)}`, refs);
   }
 
-  const rootRows = collect(entry, 0, `入口 ${field(entry.name)}`, first.links);
+  const rootRows = roots.map(({ file, links }) => ({
+    file, rows: collect(file, 0, `入口 ${field(file.name)}`, links),
+  }));
   const warnings: string[] = [];
   let previous = 0;
   // Yield before opening the next frontier. Only anchors need content at the boundary.
@@ -209,8 +219,10 @@ export function* previewLayers(
     pending = [];
     for (const item of frontier) expand(item);
     if (level === 1 && !showRoot) {
-      for (const { ref, target } of rootRows) {
-        if (target.warning) warnings.push(`${entry.name}:L${ref.number} → ${field(target.address)}：${target.warning}`);
+      for (const { file, rows } of rootRows) {
+        for (const { ref, target } of rows) {
+          if (target.warning) warnings.push(`${file.name}:L${ref.number} → ${field(target.address)}：${target.warning}`);
+        }
       }
     }
     const newLinks = links - previous;

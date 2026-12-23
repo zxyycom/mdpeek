@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readEntry } from "../src/files.ts";
+import { readEntries } from "../src/files.ts";
 import { previewLayers } from "../src/preview.ts";
 import { project } from "./project.mjs";
 
 function previewGroups(t, files, depth = 1, showRoot = false) {
-  const document = readEntry(project(t, files), "A.md");
-  const [{ groups, warnings }] = previewLayers({ ...document, depth, showRoot }, "final");
+  const batch = readEntries(project(t, files), ["A.md"]);
+  assert.deepEqual(batch.failures, []);
+  const [{ groups, warnings }] = previewLayers({ ...batch, depth, showRoot }, "final");
   assert.deepEqual(warnings, []);
   return groups;
 }
