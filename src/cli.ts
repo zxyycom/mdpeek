@@ -1,22 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { exceeded, measure, parseBudget, parseLimit, type Budget } from "./budget.ts";
-import { readEntries, readFailure } from "./files.ts";
-import { previewLayers } from "./preview.ts";
-
-const defaultBudget = [["tokens", 8000], ["lines", 500], ["bytes", 50000]] as const;
-
-type Plan =
-  | { kind: "direct"; depth: number }
-  | { kind: "probe"; depth: number }
-  | { kind: "default" | "explicit"; depth: number; limits: Budget };
-
-interface Request {
-  inputs: string[];
-  showRoot: boolean;
-  lineNumbers: boolean;
-  plan: Plan;
-}
+import { parseLimit } from "./budget.ts";
+import { budgetPlan, defaultBudget, readMarkdown, type Request } from "./reader.ts";
 
 const help = `用法：mdpeek <文件.md>... [--budget 指标=上限,... | --links N | --probe N] [--show-root-links] [--line-numbers]
 
@@ -86,64 +71,11 @@ function parseCommand(args: string[]): Request | { error: string } | { help: tru
     if (depth === undefined) return { error: `${probing ? "--probe" : "--links"} 需要非负整数且在安全范围内` };
     return { ...request, plan: { kind: probing ? "probe" : "direct", depth } };
   }
-  if (budget === undefined) {
-    return { ...request, plan: { kind: "default", depth: Infinity, limits: new Map(defaultBudget) } };
-  }
-  const parsed = parseBudget(budget);
-  if (!parsed) {
+  const plan = budgetPlan(budget);
+  if (!plan) {
     return { error: "--budget 需指定不重复的 depth、tokens、lines、bytes、chars，格式为 指标=非负安全整数" };
   }
-  const { depth, limits } = parsed;
-  if (depth !== undefined && !limits.size) return { ...request, plan: { kind: "direct", depth } };
-  return { ...request, plan: { kind: "explicit", depth: depth ?? Infinity, limits } };
-}
-
-function formatBody(source: string, lineNumbers: boolean): string {
-  const text = source.replace(/\r\n?/g, "\n");
-  if (!lineNumbers) return !text || text.endsWith("\n") ? text : text + "\n";
-  const lines = text.split("\n");
-  if (lines.at(-1) === "") lines.pop();
-  return lines.map((line, index) => `L${index + 1}  ${line}\n`).join("");
-}
-
-function preview(batch: ReturnType<typeof readEntries>, { showRoot, lineNumbers, plan }: Request, errors: string) {
-  const body = Array.from(batch.entries.values(), ({ file, source }) => {
-    const header = batch.multiple ? `[正文 ${file.name}]\n` : "";
-    return header + formatBody(source, lineNumbers);
-  }).join("\n");
-  const base = plan.kind === "direct" ? undefined : measure(body + errors);
-  const request = { ...batch, showRoot, depth: plan.depth };
-  const report = [];
-  let selected = { depth: 0, index: "", stderr: "" };
-  const layers = previewLayers(request, plan.kind === "direct" ? "final" : "each");
-  for (const { depth, groups, warnings, links, newLinks, targets } of layers) {
-    const index = groups.length ? `\n${groups.join("\n\n")}\n` : "";
-    const stderr = warnings.map(warning => `mdpeek: ${warning}\n`).join("");
-    if (plan.kind === "direct") return { code: 0, stdout: body + index, stderr };
-    // Layer 1 can carry hidden entry diagnostics. Later empty layers only renumber groups.
-    if (plan.kind !== "probe" && depth > 1 && !newLinks) break;
-    const size = measure(index + stderr, base);
-    if (plan.kind === "probe") {
-      report.push({ depth, ...size, links, newLinks, targets });
-      continue;
-    }
-    const reason = exceeded(plan.limits, size);
-    if (!reason) {
-      selected = { depth, index, stderr };
-      continue;
-    }
-    if (depth === 0 && plan.kind === "explicit") {
-      const counts = `chars=${size.chars},bytes=${size.bytes},lines=${size.lines},tokens=${size.tokens.mixed}`;
-      return { code: 1, stdout: "", stderr: `mdpeek: 正文超出预算（${reason}）：${counts}\n` };
-    }
-    const status = depth === 0
-      ? `正文超出默认预算（${reason}），只输出正文`
-      : `第 ${depth} 层超出预算（${reason}），返回第 ${selected.depth} 层`;
-    selected.stderr += `mdpeek: ${status}\n`;
-    break;
-  }
-  if (plan.kind === "probe") return { code: 0, stdout: `${JSON.stringify(report)}\n`, stderr: "" };
-  return { code: 0, stdout: body + selected.index, stderr: selected.stderr };
+  return { ...request, plan };
 }
 
 function usageError(reason: string): number {
@@ -168,26 +100,10 @@ function main(args: string[]): number {
     console.log(help);
     return 0;
   }
-  let batch;
-  try {
-    batch = readEntries(process.cwd(), command.inputs);
-  } catch (error) {
-    const reason = readFailure(error);
-    console.error(reason ? `mdpeek: 确定读取根目录失败：${reason}` : "mdpeek: 读取入口时发生内部错误");
-    return 1;
-  }
-  const errors = batch.failures.map(({ input, reason }) => `mdpeek: 读取入口 ${input} 失败：${reason}\n`).join("");
-  process.stderr.write(errors);
-  if (!batch.entries.size) return 1;
-  try {
-    const { code, stdout, stderr } = preview(batch, command, errors);
-    process.stdout.write(stdout);
-    process.stderr.write(stderr);
-    return batch.failures.length ? 1 : code;
-  } catch {
-    console.error("mdpeek: 预读时发生内部错误");
-    return 1;
-  }
+  const { output, diagnostics, failed } = readMarkdown(process.cwd(), command);
+  process.stderr.write(diagnostics);
+  process.stdout.write(typeof output === "string" ? output : `${JSON.stringify(output)}\n`);
+  return failed ? 1 : 0;
 }
 
 process.exitCode = main(process.argv.slice(2));

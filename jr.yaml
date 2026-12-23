@@ -1,0 +1,21 @@
+name: mdpeek
+version: ./package.json#/version
+description: 阅读 Markdown 及关联文档
+exports:
+  cli:
+    mdpeek:
+      module: ./dist/mdpeek.min.mjs
+      examples: [{args: [a.md, --probe, "1"]}]
+  actions:
+    read:
+      module: ./dist/actions.mjs#read
+      description: 返回正文与预读索引 text，以及分支和预算提示 diagnostics
+      examples: [{source: {file: a.md, depth: 1}}]
+      readOnly: true
+      slots: [/source]
+    probe:
+      module: ./dist/actions.mjs#probe
+      description: 从零层起逐层统计正文、索引和诊断的阅读量
+      examples: [{source: {file: a.md, depth: 1}}]
+      readOnly: true
+      slots: [/source]

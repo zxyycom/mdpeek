@@ -1,6 +1,6 @@
 {
   "name": "mdpeek",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Read Markdown with short, line-numbered previews of local links.",
   "type": "module",
@@ -8,6 +8,8 @@
     "mdpeek": "dist/mdpeek.min.mjs"
   },
   "files": [
+    "jr.yaml",
+    "dist/actions.mjs",
     "dist/mdpeek.min.mjs"
   ],
   "engines": {
@@ -18,7 +20,8 @@
     "build": "node build.mjs",
     "pretest": "npm run build",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "pack:jr": "node pack-jr.mjs"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",

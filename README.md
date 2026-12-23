@@ -75,7 +75,35 @@ node ../tools/mdpeek.min.mjs A.md
 从源码构建时，在 `mdpeek` 源码根目录先运行 `npm ci`，再按用途选择：
 
 - **直接分发**：运行 `npm run build`，只需分发 `dist/mdpeek.min.mjs`。
-- **安装为 `mdpeek` 命令**：运行 `npm pack`，再运行 `npm install --global ./mdpeek-0.1.0.tgz`（文件名以打包输出为准）。用 `mdpeek --help` 核对安装。
+- **安装为 `mdpeek` 命令**：运行 `npm pack`，再运行 `npm install --global ./mdpeek-0.2.0.tgz`（文件名以打包输出为准）。用 `mdpeek --help` 核对安装。
+
+## 用 Just Run 安装和组合
+
+以下用法针对本地进程。命令和动作都以调用时的工作目录为读取根，不是请求文件或插件所在目录。用独立的 `JR_HOME` 试用，任选一种安装方式：
+
+- **本机命令**：把目录发行物（含 `jr.yaml` 和版本子目录）放到 `JR_HOME/sources/local/mdpeek`，运行 `global-jr use mdpeek --source local`。在无配置的文档目录中用 `jr mdpeek A.md --links 1`。单独执行 `install mdpeek` 只预取，不启用。
+- **项目锁定目录发行版**：在使用方 `jr.yaml` 写入 `plugins: {docs: {project: mdpeek, source: local}}`，执行 `global-jr install --project .`。本机和项目各自锁定，分别用 `global-jr update mdpeek` 和 `global-jr update docs --project .` 选新版。
+- **项目使用插件包**：在独立使用方 `jr.yaml` 写入 `plugins: {docs: {package: mdpeek}}`，准备 `package.json`，执行 `global-jr add ../mdpeek.tgz --project .`。需要 pnpm 11.9.0 和 tar，保留压缩包以便按锁恢复。
+
+项目安装后，在使用方保存下列 `request.yaml`，用 `global-jr run request.yaml` 读取[四文件样本](#试读从入口找到验证步骤)。每项的 `result` 分别为 `{text, diagnostics}`（命令的两路完整文本，保留换行）和 `--probe` 的统计数组。安装完成后，查询和执行不再需要发行源。
+
+```yaml
+tasks:
+  - id: text
+    run: {$docs.read: {source: {file: A.md, budget: "depth=2,lines=100"}}}
+  - id: cost
+    run: {$docs.probe: {source: {files: [A.md, D.md], depth: 2, lineNumbers: true}}}
+```
+
+`source` 也可由上游只读动作供值。指定单个 `file` 或非空路径数组 `files`；`lineNumbers` 和 `showRootLinks` 默认均为 `false`。`read` 默认自动选层，可选 `depth` 或 `budget`；`probe` 必填 `depth`，不接受 `budget`。参数错误、任一入口失败或正文超过显式预算会令动作失败。正常退层和分支诊断不算失败。
+
+**作者打包**：在源码根目录完成 `npm ci` 后，用 Node.js 24.18+、Bun、pnpm 11.9.0、tar 和已准备好的 JR 源码执行：
+
+```sh
+npm run pack:jr -- "<JR 仓库>/src/cli.ts" "<新输出目录>"
+```
+
+输出目录须不存在。得到普通 npm 包、插件包 `mdpeek.tgz`、构建记录 `build/` 和目录发行物 `mdpeek/`。只写本地，不向远端发布。
 
 ## 试读：从入口找到验证步骤
 

@@ -7,7 +7,8 @@
 | 验收范围 | 实现入口 | 对应测试 |
 | --- | --- | --- |
 | 命令边界：参数、正文与行号、读取根、入口去重与部分失败、输出通道和退出码 | [命令入口](src/cli.ts)、[文件读取](src/files.ts) | `test/cli.test.mjs` |
-| 探测与选层：输出计量、预算校验、整层回退 | [计量与限额](src/budget.ts)、[命令入口](src/cli.ts) | `test/cli.test.mjs` |
+| 探测与选层：输出计量、预算校验、整层回退 | [计量与限额](src/budget.ts)、[共享阅读](src/reader.ts) | `test/cli.test.mjs` |
+| Just Run：槽位、批读、分层统计与错误 | [清单](jr.yaml)、[只读动作](src/actions.ts) | `test/actions.test.mjs` |
 | 解析：链接显示名与行号、所属小标题、锚点范围 | [Markdown 解析](src/markdown.ts) | `test/markdown.test.mjs` |
 | 遍历：深度、父组定位、章节展开、回环、重复编号与分支提示 | [链接索引](src/preview.ts) | `test/preview.test.mjs` |
 
@@ -18,6 +19,7 @@
 - **行为变更**：同步受影响的测试、命令帮助和 README。运行 `npm test`，用 README 示例核对标准输出、标准错误和退出码。
 - **预读计量**：保持入口和 `--show-root-links` 设置一致，逐层对照 `--links N` 的两路输出核对 `--probe` 统计。退层后，除选层说明外，正文、索引编号和分支诊断应与直读所选层一致。
 - **分发变更**：把 `dist/mdpeek.min.mjs` 单独复制到空目录，另在隔离目录离线安装 `npm pack` 生成的 `.tgz`。确认包内 README 可脱离源码文档使用。从独立的无配置目录分别调用单文件和安装后的 `mdpeek`，核对帮助、示例输出和退出码，确认被读文件保持原样。
+- **JR 交付**：按 [README](README.md#用-just-run-安装和组合) 运行[打包验收](pack-jr.mjs)。两个入口分别内联实际依赖的许可，再用同一份 npm 包内容做 JR 打包与构建，避免混用 npm 和 pnpm 锁。不要在发布后补写制品。将同版目录与插件包交给 JR 仓库的 `node tests/integrations/mdpeek.integration.ts "<输出目录>/mdpeek" "<输出目录>/mdpeek.tgz"`，核对安装后移开临时源仍能查询、执行和组合。
 - **评估预读收益**：固定文档版本、入口和目标，两种读法都允许批读和复用。比较命中、误跳、串行轮次和总输入，计入索引、诊断和回读。分开报告字符数、估算 token 和实测 token。
 
 ## 记录入口
