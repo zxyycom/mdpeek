@@ -73,10 +73,10 @@ function preview(batch: ReturnType<typeof readEntries>, { showRoot, lineNumbers,
   return { failed: false, output: body + selected.index, stderr: selected.stderr };
 }
 
-export function readMarkdown(cwd: string, request: Request) {
+export function readMarkdown(request: Request) {
   let batch;
   try {
-    batch = readEntries(cwd, request.inputs);
+    batch = readEntries(process.cwd(), request.inputs);
   } catch (error) {
     const reason = readFailure(error);
     const message = reason ? `确定读取根目录失败：${reason}` : "读取入口时发生内部错误";

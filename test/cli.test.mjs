@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { probe, read } from "../dist/actions.mjs";
 import { exceeded, parseBudget } from "../src/budget.ts";
 import { project } from "./project.mjs";
 
@@ -254,7 +255,9 @@ test("多入口共享完整层、目标和预算，按各自目录及来源行�
   assert.match(over.stderr, /正文超出预算/);
 });
 
-test("逐篇重置行号，入口间共用引用编号，探测计入两种显示选项", t => {
+test("CLI 与动作逐篇重置行号、共用入口引用编号，探测计入两种显示选项", async t => {
+  const previous = process.cwd();
+  t.after(() => process.chdir(previous));
   const root = project(t, {
     "docs/A.md": "# 另册\n[共享](../B.md)",
     "A.md": "[共享](B.md)[另一个入口](docs/A.md)",
@@ -270,6 +273,18 @@ test("逐篇重置行号，入口间共用引用编号，探测计入两种显�
   const report = invoke(root, cli, [...options, "--probe", "1"]);
   assert.equal(report.stderr, "");
   assert.deepEqual(JSON.parse(report.stdout)[1], { depth: 1, ...sizeOf(shown), links: 3, newLinks: 3, targets: 2 });
+
+  process.chdir(root);
+  const slot = { upstream: "request" };
+  const ctx = {
+    signal: new AbortController().signal,
+    async get(value) {
+      assert.deepEqual(value, slot);
+      return { files: ["docs/A.md", "A.md"], depth: 1, lineNumbers: true, showRootLinks: true };
+    },
+  };
+  assert.deepEqual(await read({ source: slot }, ctx), { text: shown.stdout, diagnostics: shown.stderr });
+  assert.deepEqual(await probe({ source: slot }, ctx), JSON.parse(report.stdout));
 });
 
 test("探测逐层等于实际双通道输出，跨层重排编号并在首个无新增层停止", t => {

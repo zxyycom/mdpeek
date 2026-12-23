@@ -100,7 +100,7 @@ function main(args: string[]): number {
     console.log(help);
     return 0;
   }
-  const { output, diagnostics, failed } = readMarkdown(process.cwd(), command);
+  const { output, diagnostics, failed } = readMarkdown(command);
   process.stderr.write(diagnostics);
   process.stdout.write(typeof output === "string" ? output : `${JSON.stringify(output)}\n`);
   return failed ? 1 : 0;
