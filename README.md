@@ -97,13 +97,13 @@ tasks:
 
 `source` 也可由上游只读动作供值。指定单个 `file` 或非空路径数组 `files`；`lineNumbers` 和 `showRootLinks` 默认均为 `false`。`read` 默认自动选层，可选 `depth` 或 `budget`；`probe` 必填 `depth`，不接受 `budget`。参数错误、任一入口失败或正文超过显式预算会令动作失败。正常退层和分支诊断不算失败。
 
-**作者打包**：在源码根目录完成 `npm ci` 后，用 Node.js 24.18+、Bun、pnpm 11.9.0、tar 和已准备好的 JR 源码执行：
+**作者打包**：准备 Node.js 24.18+、Bun、pnpm 11.9.0、tar 和 PATH 中已安装的 `global-jr`（Windows 可用 `global-jr.cmd`）。用 `global-jr --help` 确认提供 `pack`、`build`、`publish`。在 mdpeek 源码根目录完成 `npm ci` 后执行：
 
 ```sh
-npm run pack:jr -- "<JR 仓库>/src/cli.ts" "<新输出目录>"
+npm run pack:jr -- "<新输出目录>"
 ```
 
-输出目录须不存在。得到普通 npm 包、插件包 `mdpeek.tgz`、构建记录 `build/` 和目录发行物 `mdpeek/`。只写本地，不向远端发布。
+只传一个尚不存在的目录，父目录须已存在。无需检出 JR。脚本在临时 `JR_HOME` 下使用上述公开命令，`publish` 只生成本地目录发行物，不上传或安装。校验通过后新建输出目录，写入普通 npm 包、插件包 `mdpeek.tgz`、构建记录 `build/` 和目录发行物 `mdpeek/`。
 
 ## 试读：从入口找到验证步骤
 

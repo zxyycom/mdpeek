@@ -14,10 +14,11 @@
 
 ## 验证结果
 
-Windows，Node.js 24.20.0、Bun 1.4.0、pnpm 11.9.0；JR 基线 `f257ff8`、内核 `6f8563c`，集成提交 `a9dd430`，使用方 mdpeek 0.2.0。
+Windows，Node.js 24.20.0、Bun 1.4.0、pnpm 11.9.0；JR 基线 `f257ff8`、内核 `6f8563c`，集成提交 `a9dd430`、示例修订 `3519ea3`，使用方 mdpeek 0.2.0。
 
 - JR：`bun run gate` 选中的类型与 Markdown 链接检查通过，另 9 项未选中。`node tests/projects/capabilities.integration.ts` 通过（24 个项目、188 个公开入口）。
-- 使用方：`npm test` 32 项通过。在 mdpeek 根执行 `npm run pack:jr -- "<JR 仓库>/src/cli.ts" "<新输出目录>"` 生成两份制品。
+- 使用方：`npm test` 32 项通过。在 mdpeek 根执行 `npm run pack:jr -- "<新输出目录>"`，使用 PATH 中已安装的 `global-jr.cmd`，无需 JR 检出。包含空格、中文和 `&` 的输出目录打包成功，再次使用相同目录被拒绝，原文件摘要不变。
+- 独立消费：在新 `JR_HOME` 中用已安装命令离线接入目录版和插件包，移开临时安装源及作者副本后，仍能查询和运行，两个项目的阅读与探测结果均与命令一致。
 - 联调：在 JR 根执行 `node tests/integrations/mdpeek.integration.ts "<输出目录>/mdpeek" "<输出目录>/mdpeek.tgz"`，离线安装、命令 0/1/2 对照、动作组合与失败、内容更新、离线发现、链接和解除均通过。
 
 未验证其他平台、托管服务或远端发布。
